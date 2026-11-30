@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1120" />
+<title>Futebol Online — Playground</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: rgba(15, 23, 42, 0.92);
+    --line: rgba(148, 163, 184, 0.25);
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --home: #38bdf8;
+    --away: #fb7185;
+    --accent: #22c55e;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  canvas { display: block; position: fixed; inset: 0; touch-action: none; }
+
+  #hud {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    display: none; align-items: center; gap: 14px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 999px;
+    padding: 8px 18px; font-variant-numeric: tabular-nums; z-index: 5;
+    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+  }
+  #hud.on { display: flex; }
+  #hud .team { font-weight: 700; font-size: 18px; }
+  #hud .home { color: var(--home); }
+  #hud .away { color: var(--away); }
+  #hud .clock { color: var(--muted); font-size: 13px; letter-spacing: .08em; }
+  #hud .room { color: var(--muted); font-size: 12px; }
+
+  #toast {
+    position: fixed; top: 34%; left: 50%; transform: translate(-50%, -50%) scale(.9);
+    font-size: clamp(28px, 8vw, 64px); font-weight: 800; letter-spacing: .04em;
+    text-shadow: 0 6px 30px rgba(0,0,0,.6); opacity: 0; pointer-events: none;
+    transition: opacity .25s ease, transform .25s ease; z-index: 6; text-align: center;
+  }
+  #toast.on { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+  #overlay {
+    position: fixed; inset: 0; display: grid; place-items: center; padding: 18px;
+    background: radial-gradient(120% 120% at 50% 0%, rgba(34,197,94,.16), transparent 60%), var(--bg);
+    z-index: 10; overflow-y: auto;
+  }
+  #overlay.hidden { display: none; }
+  .card {
+    width: min(440px, 100%); background: var(--panel); border: 1px solid var(--line);
+    border-radius: 20px; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,.45);
+  }
+  h1 { margin: 0 0 4px; font-size: 22px; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 6px; letter-spacing: .04em; text-transform: uppercase; }
+  input {
+    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: #0f172a; color: var(--text); font-size: 16px; outline: none;
+  }
+  input:focus { border-color: var(--accent); }
+  button {
+    border: 0; border-radius: 12px; padding: 12px 16px; font-size: 15px; font-weight: 600;
+    background: #1e293b; color: var(--text); cursor: pointer; transition: transform .08s ease, filter .15s ease;
+  }
+  button:active { transform: scale(.98); }
+  button.primary { background: var(--accent); color: #052e16; }
+  button.ghost { background: transparent; border: 1px solid var(--line); }
+  button:disabled { opacity: .5; cursor: default; }
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  .row > * { flex: 1; }
+  .divider { height: 1px; background: var(--line); margin: 18px 0; }
+  .rooms { display: grid; gap: 8px; max-height: 180px; overflow-y: auto; margin-top: 10px; }
+  .room-item {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px;
+  }
+  .room-item small { color: var(--muted); }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+
+  .code {
+    font-size: 30px; font-weight: 800; letter-spacing: .18em; text-align: center;
+    padding: 12px; border-radius: 14px; background: #0f172a; border: 1px dashed var(--line); margin: 8px 0 14px;
+  }
+  .players { display: grid; gap: 6px; margin: 6px 0 4px; }
+  .player {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+    border-radius: 10px; background: #0f172a; font-size: 14px;
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .dot.home { background: var(--home); }
+  .dot.away { background: var(--away); }
+  .player .tag { margin-left: auto; font-size: 12px; color: var(--muted); }
+  .player.ready .tag { color: var(--accent); }
+  .player.me { outline: 1px solid rgba(34,197,94,.5); }
+  .player.off { opacity: .45; }
+
+  #touch { position: fixed; inset: auto 0 0 0; height: 42vh; display: none; z-index: 4; pointer-events: none; }
+  #touch.on { display: block; }
+  #stick {
+    position: absolute; left: 22px; bottom: max(22px, env(safe-area-inset-bottom));
+    width: 132px; height: 132px; border-radius: 50%;
+    border: 2px solid rgba(226,232,240,.25); background: rgba(15,23,42,.35);
+    pointer-events: auto; touch-action: none;
+  }
+  #knob {
+    position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+    border-radius: 50%; background: rgba(34,197,94,.85);
+  }
+  #kickBtn {
+    position: absolute; right: 26px; bottom: max(34px, env(safe-area-inset-bottom));
+    width: 92px; height: 92px; border-radius: 50%; pointer-events: auto;
+    background: rgba(56,189,248,.9); color: #082f49; font-weight: 800; font-size: 13px;
+    border: 0; letter-spacing: .05em;
+  }
+  #sprintBtn {
+    position: absolute; right: 132px; bottom: max(40px, env(safe-area-inset-bottom));
+    width: 66px; height: 66px; border-radius: 50%; pointer-events: auto;
+    background: rgba(148,163,184,.35); color: #e2e8f0; font-weight: 700; font-size: 11px;
+    border: 0;
+  }
+  .hint { color: var(--muted); font-size: 12px; text-align: center; margin-top: 12px; line-height: 1.5; }
+  #status { position: fixed; bottom: 10px; left: 12px; font-size: 11px; color: var(--muted); z-index: 5; }
+  @media (min-width: 900px) { #touch { display: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="pitch"></canvas>
+
+<div id="hud">
+  <span class="team home" id="scoreHome">0</span>
+  <span class="clock" id="clock">00:00</span>
+  <span class="team away" id="scoreAway">0</span>
+  <span class="room" id="roomTag"></span>
+</div>
+
+<div id="toast"></div>
+
+<div id="overlay">
+  <div class="card" id="menu">
+    <h1>Futebol <span>Online</span></h1>
+    <div class="sub">Playground do servidor — teste partidas pelo navegador ou celular.</div>
+
+    <label for="name">Seu nome</label>
+    <input id="name" maxlength="20" placeholder="Ex.: Kaio" autocomplete="off" />
+
+    <div class="row">
+      <button class="primary" id="createBtn">Criar sala</button>
+      <button id="refreshBtn" class="ghost">Atualizar</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <label for="code">Entrar com código</label>
+    <div class="row" style="margin-top:0">
+      <input id="code" maxlength="6" placeholder="ABC123" autocapitalize="characters" autocomplete="off" />
+      <button id="joinBtn" style="flex:0 0 110px">Entrar</button>
+    </div>
+
+    <label>Salas abertas</label>
+    <div class="rooms" id="rooms"><div class="empty">Nenhuma sala por enquanto.</div></div>
+    <div class="hint">No PC: WASD ou setas para correr, Shift para sprint, Espaço para chutar.</div>
+  </div>
+
+  <div class="card" id="lobby" style="display:none">
+    <h1 style="font-size:18px">Sala <span id="lobbyName"></span></h1>
+    <div class="code" id="lobbyCode">------</div>
+    <div class="players" id="playerList"></div>
+    <div class="row">
+      <button class="primary" id="readyBtn">Estou pronto</button>
+      <button id="teamBtn" class="ghost">Trocar time</button>
+    </div>
+    <div class="row">
+      <button id="leaveBtn" class="ghost">Sair da sala</button>
+    </div>
+    <div class="hint">A partida começa sozinha quando todo mundo estiver pronto e houver alguém em cada time.</div>
+  </div>
+</div>
+
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <button id="sprintBtn">SPRINT</button>
+  <button id="kickBtn">CHUTAR</button>
+</div>
+
+<div id="status"></div>
+
+<script type="module">
+const FIELD_L = 105, FIELD_W = 68, GOAL_W = 7.32;
+const SNAPSHOT_MS = 1000 / 15;
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('pitch');
+const ctx = canvas.getContext('2d');
+
+const state = {
+  ws: null,
+  myId: null,
+  token: localStorage.getItem('futebol.token') || null,
+  name: localStorage.getItem('futebol.name') || '',
+  helloName: '',
+  pending: null,
+  roomId: null,
+  room: null,
+  prev: null,
+  curr: null,
+  lastSnapAt: 0,
+  ready: false,
+  seq: 0,
+  input: { x: 0, y: 0, sprint: false },
+  kickUntil: 0,
+  keys: new Set(),
+  dpr: 1,
+  connected: false,
+};
+
+/* ------------------------------------------------------------------ rede */
+
+function wsUrl() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${proto}://${location.host}/ws`;
+}
+
+function connect() {
+  const ws = new WebSocket(wsUrl());
+  state.ws = ws;
+
+  ws.onopen = () => {
+    state.connected = true;
+    $('status').textContent = 'conectado';
+    state.helloName = state.name || 'Jogador';
+    send({ type: 'hello', name: state.helloName, token: state.token || undefined });
+  };
+
+  ws.onmessage = (ev) => {
+    let msg;
+    try { msg = JSON.parse(ev.data); } catch { return; }
+    handle(msg);
+  };
+
+  ws.onclose = () => {
+    state.connected = false;
+    $('status').textContent = 'desconectado — tentando reconectar...';
+    setTimeout(connect, 1500);
+  };
+
+  ws.onerror = () => { $('status').textContent = 'erro de conexão'; };
+}
+
+function send(msg) {
+  if (state.ws && state.ws.readyState === 1) state.ws.send(JSON.stringify(msg));
+}
+
+/** Se o nome mudou depois do "hello", reenvia o hello e só então executa a ação. */
+function withCurrentName(action) {
+  const name = state.name || 'Jogador';
+  if (name === state.helloName) return action();
+  state.pending = action;
+  send({ type: 'hello', name, token: state.token || undefined });
+}
+
+function handle(msg) {
+  switch (msg.type) {
+    case 'welcome':
+      state.myId = msg.playerId;
+      state.token = msg.token;
+      state.helloName = state.name || state.helloName;
+      localStorage.setItem('futebol.token', msg.token);
+      if (state.pending) {
+        const action = state.pending;
+        state.pending = null;
+        action();
+      }
+      break;
+    case 'joined':
+      state.roomId = msg.roomId;
+      $('lobbyCode').textContent = msg.roomId;
+      $('lobbyName').textContent = msg.name || '';
+      $('menu').style.display = 'none';
+      $('lobby').style.display = '';
+      break;
+    case 'left':
+      state.roomId = null;
+      state.room = null;
+      state.prev = state.curr = null;
+      $('lobby').style.display = 'none';
+      $('menu').style.display = '';
+      $('overlay').classList.remove('hidden');
+      $('hud').classList.remove('on');
+      $('touch').classList.remove('on');
+      loadRooms();
+      break;
+    case 'room':
+      state.room = msg;
+      renderLobby(msg);
+      break;
+    case 'matchStart':
+      state.ready = false;
+      $('overlay').classList.add('hidden');
+      $('hud').classList.add('on');
+      $('touch').classList.add('on');
+      $('roomTag').textContent = state.roomId || '';
+      toast('Bola rolando!', 1200);
+      break;
+    case 'snapshot':
+      if (!state.roomId) {
+        state.roomId = msg.roomId;
+        $('roomTag').textContent = msg.roomId;
+      }
+      // Reconexão no meio da partida: volta direto para o campo.
+      if (!$('overlay').classList.contains('hidden')) {
+        $('overlay').classList.add('hidden');
+        $('hud').classList.add('on');
+        $('touch').classList.add('on');
+      }
+      state.prev = state.curr;
+      state.curr = msg;
+      state.lastSnapAt = performance.now();
+      updateHud(msg);
+      break;
+    case 'event':
+      handleEvent(msg.event);
+      break;
+    case 'matchEnded':
+      $('overlay').classList.remove('hidden');
+      $('hud').classList.remove('on');
+      $('touch').classList.remove('on');
+      $('menu').style.display = 'none';
+      $('lobby').style.display = '';
+      break;
+    case 'error':
+      toast(msg.message, 2200);
+      console.warn('servidor:', msg.code, msg.message);
+      break;
+    default:
+      break;
+  }
+}
+
+function handleEvent(ev) {
+  if (ev.type === 'goal') {
+    toast(`GOL ${ev.team === 'home' ? 'da casa' : 'dos visitantes'}!`, 2200);
+  } else if (ev.type === 'halfTime') {
+    toast('Intervalo', 2000);
+  } else if (ev.type === 'fullTime') {
+    const label = ev.winner === 'draw' ? 'Empate' : ev.winner === 'home' ? 'Vitória da casa' : 'Vitória dos visitantes';
+    toast(`${label} ${ev.score.home} x ${ev.score.away}`, 3200);
+  }
+}
+
+/* ------------------------------------------------------------- interface */
+
+function renderLobby(room) {
+  const list = $('playerList');
+  list.innerHTML = '';
+  for (const p of room.players) {
+    const el = document.createElement('div');
+    el.className = 'player' + (p.id === state.myId ? ' me' : '') + (p.ready ? ' ready' : '') + (p.connected ? '' : ' off');
+    el.innerHTML = `<span class="dot ${p.team}"></span>
+      <span>${escapeHtml(p.name)}</span>
+      <span class="tag">${p.connected ? (p.ready ? 'pronto' : p.team === 'home' ? 'casa' : 'visitante') : 'offline'}</span>`;
+    list.appendChild(el);
+  }
+
+  const me = room.players.find((p) => p.id === state.myId);
+  state.ready = !!me?.ready;
+  $('readyBtn').textContent = state.ready ? 'Cancelar pronto' : 'Estou pronto';
+  $('readyBtn').classList.toggle('primary', !state.ready);
+  $('teamBtn').textContent = me?.team === 'home' ? 'Ir para visitantes' : 'Ir para casa';
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function updateHud(snap) {
+  $('scoreHome').textContent = snap.score.home;
+  $('scoreAway').textContent = snap.score.away;
+  const total = Math.ceil(snap.timeLeft);
+  const m = String(Math.floor(total / 60)).padStart(2, '0');
+  const s = String(total % 60).padStart(2, '0');
+  $('clock').textContent = snap.phase === 'halfTime' ? 'INTERVALO' : `${m}:${s}`;
+}
+
+let toastTimer = null;
+function toast(text, ms = 1500) {
+  const el = $('toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), ms);
+}
+
+async function loadRooms() {
+  try {
+    const res = await fetch('/api/rooms');
+    const data = await res.json();
+    const box = $('rooms');
+    box.innerHTML = '';
+    if (!data.rooms.length) {
+      box.innerHTML = '<div class="empty">Nenhuma sala por enquanto. Crie a sua!</div>';
+      return;
+    }
+    for (const r of data.rooms) {
+      const item = document.createElement('div');
+      item.className = 'room-item';
+      item.innerHTML = `<span><strong>${escapeHtml(r.name)}</strong><br><small>${r.id} · ${r.players}/${r.maxPlayers}</small></span>`;
+      const btn = document.createElement('button');
+      btn.textContent = r.status === 'lobby' ? 'Entrar' : 'Em jogo';
+      btn.disabled = r.status !== 'lobby';
+      btn.onclick = () => { state.roomId = r.id; send({ type: 'joinRoom', roomId: r.id }); };
+      item.appendChild(btn);
+      box.appendChild(item);
+    }
+  } catch {
+    /* servidor pode estar reiniciando */
+  }
+}
+
+$('name').value = state.name;
+$('name').oninput = () => {
+  state.name = $('name').value.trim();
+  localStorage.setItem('futebol.name', state.name);
+};
+
+$('createBtn').onclick = () =>
+  withCurrentName(() => send({ type: 'createRoom', name: `${state.name || 'Sala'} FC`, maxPlayers: 8 }));
+$('joinBtn').onclick = () => {
+  const code = $('code').value.trim().toUpperCase();
+  if (code.length >= 4) withCurrentName(() => send({ type: 'joinRoom', roomId: code }));
+};
+$('refreshBtn').onclick = loadRooms;
+$('readyBtn').onclick = () => { state.ready = !state.ready; send({ type: 'ready', ready: state.ready }); };
+$('teamBtn').onclick = () => {
+  const me = state.room?.players.find((p) => p.id === state.myId);
+  send({ type: 'setTeam', team: me?.team === 'home' ? 'away' : 'home' });
+};
+$('leaveBtn').onclick = () => send({ type: 'leaveRoom' });
+
+/* --------------------------------------------------------------- entrada */
+
+window.addEventListener('keydown', (e) => {
+  state.keys.add(e.code);
+  if (e.code === 'Space') { state.kickUntil = performance.now() + 120; e.preventDefault(); }
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+});
+window.addEventListener('keyup', (e) => state.keys.delete(e.code));
+
+function readKeyboard() {
+  const k = state.keys;
+  let x = 0, y = 0;
+  if (k.has('KeyA') || k.has('ArrowLeft')) x -= 1;
+  if (k.has('KeyD') || k.has('ArrowRight')) x += 1;
+  if (k.has('KeyW') || k.has('ArrowUp')) y -= 1;
+  if (k.has('KeyS') || k.has('ArrowDown')) y += 1;
+  return { x, y, sprint: k.has('ShiftLeft') || k.has('ShiftRight') };
+}
+
+/* joystick */
+const stick = $('stick');
+const knob = $('knob');
+let stickId = null, stickCenter = { x: 0, y: 0 };
+
+stick.addEventListener('pointerdown', (e) => {
+  stickId = e.pointerId;
+  const rect = stick.getBoundingClientRect();
+  stickCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+  stick.setPointerCapture(e.pointerId);
+  moveStick(e.clientX, e.clientY);
+});
+stick.addEventListener('pointermove', (e) => { if (e.pointerId === stickId) moveStick(e.clientX, e.clientY); });
+stick.addEventListener('pointerup', (e) => { if (e.pointerId === stickId) resetStick(); });
+stick.addEventListener('pointercancel', () => resetStick());
+
+function moveStick(cx, cy) {
+  let dx = cx - stickCenter.x;
+  let dy = cy - stickCenter.y;
+  const max = 52;
+  const len = Math.hypot(dx, dy) || 1;
+  const clamped = Math.min(len, max);
+  dx = (dx / len) * clamped;
+  dy = (dy / len) * clamped;
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  state.input.x = dx / max;
+  state.input.y = dy / max;
+}
+
+function resetStick() {
+  stickId = null;
+  knob.style.transform = '';
+  state.input.x = 0;
+  state.input.y = 0;
+}
+
+const sprintBtn = $('sprintBtn');
+sprintBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); state.input.sprint = true; sprintBtn.style.background = 'rgba(34,197,94,.75)'; });
+sprintBtn.addEventListener('pointerup', () => { state.input.sprint = false; sprintBtn.style.background = ''; });
+sprintBtn.addEventListener('pointerleave', () => { state.input.sprint = false; sprintBtn.style.background = ''; });
+
+$('kickBtn').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  state.kickUntil = performance.now() + 140;
+});
+
+/* envia intenção a 20 Hz */
+setInterval(() => {
+  if (!state.curr || state.curr.type !== 'snapshot') return;
+  const kb = readKeyboard();
+  const usingStick = Math.hypot(state.input.x, state.input.y) > 0.08;
+  const move = usingStick ? { x: state.input.x, y: state.input.y } : { x: kb.x, y: kb.y };
+  const sprint = state.input.sprint || kb.sprint;
+  const kick = performance.now() < state.kickUntil;
+
+  send({ type: 'input', seq: ++state.seq, move, sprint, kick });
+}, 50);
+
+/* ------------------------------------------------------------- desenho */
+
+function resize() {
+  state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(window.innerWidth * state.dpr);
+  canvas.height = Math.floor(window.innerHeight * state.dpr);
+}
+window.addEventListener('resize', resize);
+resize();
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function interpolated() {
+  const { prev, curr } = state;
+  if (!curr) return null;
+  if (!prev) return curr;
+
+  const alpha = Math.min(1, Math.max(0, (performance.now() - state.lastSnapAt) / SNAPSHOT_MS));
+  const players = curr.players.map((p) => {
+    const old = prev.players.find((q) => q.id === p.id);
+    if (!old) return p;
+    return { ...p, x: lerp(old.x, p.x, alpha), y: lerp(old.y, p.y, alpha) };
+  });
+
+  return {
+    ...curr,
+    ball: {
+      ...curr.ball,
+      x: lerp(prev.ball.x, curr.ball.x, alpha),
+      y: lerp(prev.ball.y, curr.ball.y, alpha),
+    },
+    players,
+  };
+}
+
+function draw() {
+  requestAnimationFrame(draw);
+
+  const dpr = state.dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(dpr, dpr);
+
+  const portrait = window.innerHeight > window.innerWidth;
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+
+  if (portrait) {
+    ctx.translate(0, window.innerHeight);
+    ctx.rotate(-Math.PI / 2);
+    viewW = window.innerHeight;
+    viewH = window.innerWidth;
+  }
+
+  const pad = 14;
+  const scale = Math.min((viewW - pad * 2) / (FIELD_L + 8), (viewH - pad * 2) / (FIELD_W + 8));
+  const ox = (viewW - FIELD_L * scale) / 2;
+  const oy = (viewH - FIELD_W * scale) / 2;
+  const X = (x) => ox + x * scale;
+  const Y = (y) => oy + y * scale;
+
+  // fundo
+  ctx.fillStyle = '#0b1120';
+  ctx.fillRect(-1000, -1000, 4000, 4000);
+
+  // gramado com faixas
+  const stripes = 10;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#1c6b34' : '#1a6330';
+    ctx.fillRect(X((FIELD_L / stripes) * i), Y(0), X(FIELD_L / stripes) - X(0) + 1, Y(FIELD_W) - Y(0));
+  }
+
+  // linhas
+  ctx.strokeStyle = 'rgba(226,232,240,.55)';
+  ctx.lineWidth = Math.max(1.2, scale * 0.14);
+  ctx.strokeRect(X(0), Y(0), FIELD_L * scale, FIELD_W * scale);
+  ctx.beginPath();
+  ctx.moveTo(X(FIELD_L / 2), Y(0));
+  ctx.lineTo(X(FIELD_L / 2), Y(FIELD_W));
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(X(FIELD_L / 2), Y(FIELD_W / 2), 9.15 * scale, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // áreas e balizas
+  const areaW = 40.32, areaD = 16.5;
+  ctx.strokeRect(X(0), Y((FIELD_W - areaW) / 2), areaD * scale, areaW * scale);
+  ctx.strokeRect(X(FIELD_L - areaD), Y((FIELD_W - areaW) / 2), areaD * scale, areaW * scale);
+
+  const goalDepth = 2.2 * scale;
+  ctx.fillStyle = 'rgba(226,232,240,.18)';
+  ctx.fillRect(X(0) - goalDepth, Y((FIELD_W - GOAL_W) / 2), goalDepth, GOAL_W * scale);
+  ctx.fillRect(X(FIELD_L), Y((FIELD_W - GOAL_W) / 2), goalDepth, GOAL_W * scale);
+
+  const snap = interpolated();
+  if (!snap) return;
+
+  // bola
+  const br = Math.max(3.5, 0.35 * scale);
+  ctx.beginPath();
+  ctx.arc(X(snap.ball.x), Y(snap.ball.y), br, 0, Math.PI * 2);
+  ctx.fillStyle = '#ffffff';
+  ctx.shadowColor = 'rgba(0,0,0,.5)';
+  ctx.shadowBlur = 8;
+  ctx.fill();
+  ctx.shadowBlur = 0;
+
+  // jogadores
+  const pr = Math.max(7, 0.55 * scale);
+  for (const p of snap.players) {
+    const isHome = p.team === 'home';
+    const px = X(p.x), py = Y(p.y);
+
+    ctx.beginPath();
+    ctx.arc(px, py, pr, 0, Math.PI * 2);
+    ctx.fillStyle = isHome ? '#38bdf8' : '#fb7185';
+    ctx.fill();
+
+    if (p.id === state.myId) {
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = '#0b1120';
+    ctx.font = `700 ${Math.max(9, pr * 0.9)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(p.number ?? ''), px, py + 0.5);
+
+    ctx.fillStyle = 'rgba(226,232,240,.8)';
+    ctx.font = `600 ${Math.max(8, pr * 0.55)}px system-ui, sans-serif`;
+    ctx.fillText(p.name.slice(0, 10), px, py - pr - 6);
+  }
+
+  // fase
+  if (snap.phase === 'kickoff') {
+    ctx.fillStyle = 'rgba(226,232,240,.85)';
+    ctx.font = `700 ${Math.max(14, scale * 1.4)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('PREPARAR...', X(FIELD_L / 2), Y(FIELD_W / 2) - 20);
+  }
+}
+
+/* ------------------------------------------------------------- inicialização */
+
+if (!state.name) {
+  $('name').focus();
+}
+
+connect();
+loadRooms();
+setInterval(loadRooms, 5000);
+requestAnimationFrame(draw);
+
+// Atalho de depuração: digite __futebol.curr no console do navegador.
+window.__futebol = state;
+</script>
+</body>
+</html>

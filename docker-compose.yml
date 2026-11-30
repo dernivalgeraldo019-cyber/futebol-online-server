@@ -1,0 +1,30 @@
+services:
+  game-server:
+    build: .
+    image: futebol-online-server:latest
+    container_name: futebol-online-server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+      HOST: "0.0.0.0"
+      MAX_ROOMS: "200"
+      MAX_PLAYERS_PER_ROOM: "12"
+      MATCH_DURATION_SECONDS: "300"
+      SCORE_LIMIT: "5"
+      LOG_LEVEL: "info"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
