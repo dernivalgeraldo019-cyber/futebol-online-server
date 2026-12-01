@@ -8,6 +8,7 @@ export interface CreateRoomInput {
   maxPlayers?: number;
   matchDuration?: number;
   scoreLimit?: number;
+  matchmaking?: boolean;
 }
 
 export class RoomManager {
@@ -33,12 +34,21 @@ export class RoomManager {
       maxPlayers: clampInt(input.maxPlayers ?? this.defaults.maxPlayers, 2, 22),
       matchDuration: clampInt(input.matchDuration ?? this.defaults.matchDuration, 60, 1800),
       scoreLimit: clampInt(input.scoreLimit ?? this.defaults.scoreLimit, 1, 20),
+      matchmaking: input.matchmaking ?? false,
     };
 
     const room = new Room(code, options, this.reconnectGraceMs);
     this.rooms.set(code, room);
     logger.info(`[sala ${code}] criada "${options.name}" (${options.maxPlayers} vagas)`);
     return room;
+  }
+
+  findMatch(): Room | null {
+    const open = [...this.rooms.values()].find(
+      (room) => room.options.matchmaking && room.status === 'lobby' && room.playerCount < room.options.maxPlayers,
+    );
+    if (open) return open;
+    return this.create({ name: 'Busca de partida', maxPlayers: 10, matchmaking: true });
   }
 
   get(id: string): Room | undefined {

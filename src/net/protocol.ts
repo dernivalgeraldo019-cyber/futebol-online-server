@@ -22,6 +22,7 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     matchDuration: z.number().int().min(60).max(1800).optional(),
     scoreLimit: z.number().int().min(1).max(20).optional(),
   }),
+  z.object({ type: z.literal('findMatch') }),
   z.object({ type: z.literal('joinRoom'), roomId: z.string().min(1).max(12) }),
   z.object({ type: z.literal('leaveRoom') }),
   z.object({ type: z.literal('setTeam'), team: z.enum(['home', 'away']) }),

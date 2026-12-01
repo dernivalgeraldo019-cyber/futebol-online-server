@@ -24,7 +24,7 @@ Feito para hospedar o seu jogo web agora e, na próxima etapa, plugar o cliente 
 - **Playground web** embutido, com controles de teclado e joystick virtual para testar no celular.
 - **Jogo 3D Boneco 3D** servido em `/`, preservando estádio, torcida, goleiros, animações, placar e controles do arquivo enviado.
 - **Aplicativo Android** em `android/`: WebView fullscreen em modo paisagem, com workflow que gera o APK automaticamente.
-- **Docker**, `docker-compose`, **CI no GitHub Actions** e **34 testes** (física, regras, lobby) + smoke test end-to-end com dois bots.
+- **Docker**, `docker-compose`, **CI no GitHub Actions** e **35 testes** (física, regras, lobby e matchmaking) + smoke test end-to-end com dois bots.
 
 ## Rodando na sua máquina
 
@@ -34,6 +34,8 @@ npm run dev
 ```
 
 Abra <http://localhost:8080> — o Boneco 3D já está servido pelo próprio servidor. O playground técnico da rede fica em <http://localhost:8080/server.html>.
+
+No modo online, o botão **Buscar partida** coloca o jogador em uma fila automática. Cada partida aceita até 10 jogadores, divididos de forma equilibrada em dois times de no máximo 5. A partida inicia imediatamente quando lota ou após 8 segundos com pelo menos 2 jogadores; assim, dois jogadores ficam automaticamente um em cada lado.
 
 O APK é gerado pelo workflow **Android APK** do GitHub Actions e aparece em **Actions → Android APK → Artifacts** como `boneco-3d-debug-apk`.
 
@@ -47,7 +49,7 @@ npm start
 ## Testes
 
 ```bash
-npm test                 # 34 testes: física, regras de partida, lobby
+npm test                 # 35 testes: física, regras de partida, lobby e matchmaking
 npm run typecheck        # TypeScript estrito
 npm run build && npm run smoke   # sobe o servidor de verdade e joga com 2 bots
 ```
@@ -103,12 +105,11 @@ O loop é único para todas as salas (`RoomManager.start`), o que evita milhares
 
 O protocolo é JSON puro e está documentado em [docs/protocolo.md](docs/protocolo.md). Exemplos prontos de Unity (C#), Godot 4 (GDScript) e JavaScript, além de dicas de interpolação e predição, estão em [docs/integracao.md](docs/integracao.md).
 
-O essencial em 5 linhas:
+Para entrar na fila automática pelo WebSocket:
 
 ```js
 ws.send(JSON.stringify({ type: 'hello', name: 'Kaio' }));          // recebe token
-ws.send(JSON.stringify({ type: 'joinRoom', roomId: 'ABC123' }));
-ws.send(JSON.stringify({ type: 'ready', ready: true }));           // começa a partida
+ws.send(JSON.stringify({ type: 'findMatch' }));                    // entra na fila; o servidor escolhe o time
 ws.send(JSON.stringify({ type: 'input', seq: ++seq, move: { x: 1, y: 0 }, sprint: true, kick: false }));
 // desenhe o que chegar em "snapshot"
 ```

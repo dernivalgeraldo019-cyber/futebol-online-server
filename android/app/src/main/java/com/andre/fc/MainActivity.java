@@ -21,9 +21,9 @@ import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private static final String REMOTE_GAME_URL =
-        "https://raw.githack.com/dernivalgeraldo019-cyber/futebol-online-server/main/public/index.html";
+        "https://raw.githubusercontent.com/dernivalgeraldo019-cyber/futebol-online-server/main/public/index.html";
     private static final String REMOTE_GAME_BASE =
-        "https://raw.githack.com/dernivalgeraldo019-cyber/futebol-online-server/main/public/";
+        "https://raw.githubusercontent.com/dernivalgeraldo019-cyber/futebol-online-server/main/public/";
     private static final int MAX_HTML_BYTES = 8 * 1024 * 1024;
 
     private WebView webView;

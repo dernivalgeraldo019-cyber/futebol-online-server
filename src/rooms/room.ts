@@ -24,6 +24,7 @@ export interface RoomOptions {
   maxPlayers: number;
   matchDuration: number;
   scoreLimit: number;
+  matchmaking?: boolean;
 }
 
 export type RoomStatus = 'lobby' | 'playing' | 'finished';
@@ -44,6 +45,7 @@ export class Room {
   private snapshotTimer = 0;
   private finishTimer = 0;
   private emptySince: number | null = null;
+  private matchmakingTimer: NodeJS.Timeout | null = null;
 
   constructor(
     readonly id: string,
@@ -110,6 +112,8 @@ export class Room {
     });
 
     this.emptySince = null;
+    if (this.options.matchmaking) this.scheduleMatchmakingStart();
+    if (this.options.matchmaking && this.players.size >= this.options.maxPlayers) this.startMatch();
     this.broadcastRoomState();
     logger.info(`[sala ${this.id}] ${client.name} entrou (${this.players.size}/${this.options.maxPlayers})`);
     return { ok: true };
@@ -156,6 +160,9 @@ export class Room {
     logger.info(`[sala ${this.id}] ${player.name} saiu (${this.players.size} restantes)`);
 
     if (this.players.size === 0) this.emptySince = Date.now();
+    if (this.options.matchmaking && this.status === 'lobby' && this.players.size > 0) {
+      this.scheduleMatchmakingStart();
+    }
   }
 
   markDisconnected(playerId: string): void {
@@ -219,7 +226,23 @@ export class Room {
     this.startMatch();
   }
 
+  private scheduleMatchmakingStart(): void {
+    if (this.matchmakingTimer || this.status !== 'lobby') return;
+    this.matchmakingTimer = setTimeout(() => {
+      this.matchmakingTimer = null;
+      if (this.status !== 'lobby') return;
+      if (this.connectedCount >= 2) this.startMatch();
+      else if (this.players.size > 0) this.scheduleMatchmakingStart();
+    }, 8_000);
+    this.matchmakingTimer.unref?.();
+  }
+
   startMatch(): void {
+    if (this.status !== 'lobby') return;
+    if (this.matchmakingTimer) {
+      clearTimeout(this.matchmakingTimer);
+      this.matchmakingTimer = null;
+    }
     const match = new Match(this.options.matchDuration, this.options.scoreLimit);
 
     for (const p of this.players.values()) {
@@ -348,6 +371,7 @@ export class Room {
         maxPlayers: this.options.maxPlayers,
         matchDuration: this.options.matchDuration,
         scoreLimit: this.options.scoreLimit,
+        matchmaking: Boolean(this.options.matchmaking),
       },
       teams: sizes,
       canStart,

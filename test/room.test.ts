@@ -132,4 +132,16 @@ describe('gerenciador de salas', () => {
     manager.create();
     expect(manager.create()).toBeNull();
   });
+
+  it('busca partida e divide até cinco jogadores por time', () => {
+    const manager = new RoomManager({ name: 'X', maxPlayers: 6, matchDuration: 60, scoreLimit: 3 });
+    const room = manager.findMatch();
+    expect(room).not.toBeNull();
+    expect(room!.options.matchmaking).toBe(true);
+    for (let i = 0; i < 10; i++) room!.join(new FakeClient(`p${i}`, `Jogador ${i}`));
+
+    expect(room!.options.maxPlayers).toBe(10);
+    expect(room!.teamSizes).toEqual({ home: 5, away: 5 });
+    expect(room!.status).toBe('playing');
+  });
 });

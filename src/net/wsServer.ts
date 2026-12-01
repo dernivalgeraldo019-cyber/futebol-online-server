@@ -171,6 +171,13 @@ export class GameServer {
         this.joinRoom(conn, room);
         return;
       }
+      case 'findMatch': {
+        if (conn.roomId) return void conn.error('already_in_room', 'Você já está buscando ou jogando uma partida.');
+        const room = this.rooms.findMatch();
+        if (!room) return void conn.error('server_full', 'A fila de partidas está cheia. Tente novamente.');
+        this.joinRoom(conn, room);
+        return;
+      }
       case 'joinRoom': {
         if (conn.roomId) return void conn.error('already_in_room', 'Você já está em uma sala.');
         const room = this.rooms.get(msg.roomId);
