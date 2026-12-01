@@ -1965,7 +1965,8 @@ function setPlayerSkin(k){
 setPlayerSkin('B');
 const menuEl=document.getElementById('menu'),m1=document.getElementById('m1'),m2=document.getElementById('m2'),mOnline=document.getElementById('mOnline'),mRestore=document.getElementById('mRestore');
 const playerNameEl=document.getElementById('playerName'),menuStatusEl=document.getElementById('menuStatus'),onlineStatusEl=document.getElementById('onlineStatus'),roomCardEl=document.getElementById('roomCard'),roomIdEl=document.getElementById('roomId'),roomPlayersEl=document.getElementById('roomPlayers'),playerTitleEl=document.getElementById('playerTitle'),playerSubtitleEl=document.getElementById('playerSubtitle'),accountLockEl=document.getElementById('accountLock'),bPickEl=document.getElementById('bPick'),bGo=document.getElementById('bGo');
-let onlineSocket=null,onlineRoomId='';
+let onlineSocket=null,onlineRoomId='',onlinePlayerId='',onlineMode=false,onlineSeq=0,onlineSendT=0,onlineSnapshot=null;
+const onlineRemote=new Map();
 const ACCOUNT_KEY='boneco3d-account-v1';
 let account=null;try{account=JSON.parse(localStorage.getItem(ACCOUNT_KEY)||'null')}catch(_){}
 playerNameEl.value=account?.name||localStorage.getItem('boneco3d-player')||'';
@@ -1982,7 +1983,24 @@ async function restoreRemoteAccount(){const base=apiBase(),id=document.getElemen
 function startGame(){goFull();localStorage.setItem('boneco3d-player',(account?.name||playerNameEl.value.trim()||'Jogador').slice(0,24));oPickCD=3;menuOpen=false;document.body.classList.remove('inmenu');menuEl.style.display='none';lastT=clock.getElapsedTime()}
 function onlineUrl(){const configured=configuredServer();if(configured){const u=new URL(configured);u.protocol=u.protocol==='https:'?'wss:':'ws:';u.pathname='/ws';u.search='';return u.toString()}return(location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'}
 function onlineMessage(x){if(onlineSocket&&onlineSocket.readyState===WebSocket.OPEN)onlineSocket.send(JSON.stringify(x))}
-function openOnline(){const name=(playerNameEl.value.trim()||'Jogador').slice(0,24);playerNameEl.value=name;localStorage.setItem('boneco3d-player',name);setMenu('online');onlineRoomId='';onlineStatusEl.className='menu-status';onlineStatusEl.textContent='Conectando à fila de partida…';if(onlineSocket)try{onlineSocket.close()}catch(_){};onlineSocket=new WebSocket(onlineUrl());onlineSocket.onopen=()=>onlineMessage({type:'hello',name,character:account?.skin||curSkin});onlineSocket.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}if(m.type==='welcome'){onlineMessage({type:'findMatch'})}else if(m.type==='joined'){onlineRoomId=m.roomId;roomIdEl.textContent='FILA';roomCardEl.hidden=false;onlineStatusEl.className='menu-status ok';onlineStatusEl.textContent='Buscando jogadores… a partida começa automaticamente.'}else if(m.type==='room'){const ps=m.players||[],home=(m.teams||{}).home||0,away=(m.teams||{}).away||0;roomPlayersEl.textContent=ps.length+'/10 jogadores · Casa '+home+' × '+away+' Fora';}else if(m.type==='matchStart'){onlineStatusEl.textContent='Partida encontrada! Entrando no campo…';setTimeout(startGame,250)}else if(m.type==='error'){onlineStatusEl.className='menu-status error';onlineStatusEl.textContent=m.message||'Não foi possível buscar partida.'}};onlineSocket.onerror=()=>{onlineStatusEl.className='menu-status error';onlineStatusEl.textContent='Servidor offline ou endereço inválido.'};onlineSocket.onclose=()=>{if(onlineRoomId==='')return;onlineStatusEl.textContent='Conexão encerrada.'}}
+function openOnline(){const name=(playerNameEl.value.trim()||'Jogador').slice(0,24);playerNameEl.value=name;localStorage.setItem('boneco3d-player',name);setMenu('online');onlineRoomId='';onlinePlayerId='';onlineSnapshot=null;onlineMode=false;onlineStatusEl.className='menu-status';onlineStatusEl.textContent='Conectando à fila de partida…';if(onlineSocket)try{onlineSocket.close()}catch(_){};onlineSocket=new WebSocket(onlineUrl());onlineSocket.onopen=()=>onlineMessage({type:'hello',name,token:account?.authToken});onlineSocket.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(_){return}if(m.type==='welcome'){onlinePlayerId=m.playerId;onlineMessage({type:'findMatch'})}else if(m.type==='joined'){onlineRoomId=m.roomId;roomIdEl.textContent='FILA';roomCardEl.hidden=false;onlineStatusEl.className='menu-status ok';onlineStatusEl.textContent='Buscando jogadores reais… a partida começa automaticamente.'}else if(m.type==='room'){const ps=m.players||[],home=(m.teams||{}).home||0,away=(m.teams||{}).away||0;roomPlayersEl.textContent=ps.length+'/10 jogadores reais · Casa '+home+' × '+away+' Fora';}else if(m.type==='matchStart'){onlineMode=true;onlineStatusEl.textContent='Partida encontrada! Jogadores reais conectados.';setTimeout(startGame,250)}else if(m.type==='snapshot'){onlineSnapshot=m}else if(m.type==='event'&&m.event?.type==='goal'){onlineStatusEl.textContent='Gol! '+m.event.score.home+' × '+m.event.score.away}else if(m.type==='matchEnded'){onlineMode=false;onlineShowLineBots();onlineStatusEl.textContent='Partida encerrada.'}else if(m.type==='error'){onlineMode=false;onlineShowLineBots();onlineStatusEl.className='menu-status error';onlineStatusEl.textContent=m.message||'Não foi possível buscar partida.'}};onlineSocket.onerror=()=>{onlineMode=false;onlineShowLineBots();onlineStatusEl.className='menu-status error';onlineStatusEl.textContent='Servidor offline ou endereço inválido.'};onlineSocket.onclose=()=>{onlineMode=false;onlineShowLineBots();if(onlineRoomId==='')return;onlineStatusEl.textContent='Conexão encerrada.'}}
+function onlineHideLineBots(){mate.visible=false;mate2.visible=false;mate3.visible=false;OPS.forEach(o=>{o.g.visible=false})}
+function onlineShowLineBots(){mate.visible=true;mate2.visible=true;mate3.visible=true;OPS.forEach(o=>{o.g.visible=true});for(const r of onlineRemote.values())r.visible=false;onlineRemote.clear()}
+function onlineRemoteModel(id){let r=onlineRemote.get(id);if(r)return r;r=root.clone(true);r.visible=true;S.add(r);onlineRemote.set(id,r);return r}
+function onlineMap(x,y){return{x:y-34,z:x*(100/105)-50}}
+function onlineStep(dt,t){
+ onlineHideLineBots();
+ const I=input(),runHold=!!(shield||keys[' '])&&!prot;
+ const s=Math.sin(th),c=Math.cos(th),dx=c*I.x-s*I.y,dz=-s*I.x-c*I.y,l=Math.hypot(dx,dz)||1;
+ if(onlineSocket&&onlineSocket.readyState===WebSocket.OPEN&&onlinePlayerId&&onlineSendT<=0){onlineSeq++;onlineMessage({type:'input',seq:onlineSeq,move:I.m>.12?{x:dz/l,y:dx/l}:{x:0,y:0},sprint:runHold,kick:cur==='kick'});onlineSendT=1/15}else onlineSendT-=dt;
+ const snap=onlineSnapshot;if(!snap)return;
+ const mine=(snap.players||[]).find(p=>p.id===onlinePlayerId);if(mine){const q=onlineMap(mine.x,mine.y);root.position.x=q.x;root.position.z=q.z;DI.x=mine.fy||0;DI.z=mine.fx||1;spd=Math.hypot(mine.vx||0,mine.vy||0);cur=spd>.5?(runHold?'run':'walk'):'idle';root.rotation.y=Math.atan2(DI.x,DI.z)}
+ const seen=new Set();for(const p of snap.players||[]){if(p.id===onlinePlayerId)continue;seen.add(p.id);const r=onlineRemoteModel(p.id),q=onlineMap(p.x,p.y);r.position.set(q.x,0,q.z);r.rotation.y=Math.atan2(p.fy||0,p.fx||1);r.visible=true}
+ for(const[id,r]of onlineRemote)if(!seen.has(id))r.visible=false;
+ if(snap.ball){const q=onlineMap(snap.ball.x,snap.ball.y);fp.set(q.x,.24,q.z);ball.position.set(q.x,.24,q.z)}
+ if(snap.score)scoreEl.textContent='Gols '+(snap.score.home||0)+' × '+(snap.score.away||0);
+ playerSkinStep(t);setCam();R.render(S,cam)
+}
 document.body.classList.add('inmenu');
 document.getElementById('bOnline').onclick=()=>chooseAccountThen(openOnline);
 document.getElementById('bTraining').onclick=()=>chooseAccountThen(startGame);
@@ -1990,7 +2008,7 @@ document.getElementById('bPick').onclick=()=>setMenu('player');
 document.getElementById('bRestore').onclick=()=>setMenu('restore');
 document.getElementById('bRestoreGo').onclick=restoreRemoteAccount;
 document.getElementById('bRestoreBack').onclick=()=>setMenu('home');
-document.getElementById('bOnlineBack').onclick=()=>{onlineRoomId='';if(onlineSocket)try{onlineSocket.close()}catch(_){};onlineSocket=null;setMenu('home')};
+document.getElementById('bOnlineBack').onclick=()=>{onlineMode=false;onlineSnapshot=null;onlineRoomId='';onlinePlayerId='';if(onlineSocket)try{onlineMessage({type:'leaveRoom'})}catch(_){};if(onlineSocket)try{onlineSocket.close()}catch(_){};onlineSocket=null;onlineShowLineBots();setMenu('home')};
 document.getElementById('bOnlinePlayer').onclick=()=>setMenu('player');
 document.getElementById('bBack').onclick=()=>setMenu('home');
 bGo.onclick=async()=>{if(account){setMenu('home');menuStatusEl.className='menu-status ok';menuStatusEl.textContent='Conta pronta: '+account.name+' · personagem permanente.';return}const name=(playerNameEl.value.trim()||'Jogador').slice(0,24);bGo.disabled=true;bGo.textContent='Salvando conta…';const remote=await createRemoteAccount(name);account=remote?{...remote.account,skin:remote.account.character,authToken:remote.authToken,recoveryCode:remote.recoveryCode}:{name,skin:curSkin,createdAt:new Date().toISOString(),backupPending:true};localStorage.setItem(ACCOUNT_KEY,JSON.stringify(account));localStorage.setItem('boneco3d-player',name);if(remote?.recoveryCode){document.getElementById('recoveryCode').textContent=remote.recoveryCode;document.getElementById('accountRecovery').hidden=false}refreshAccountPanel();setMenu('home');menuStatusEl.className='menu-status ok';menuStatusEl.textContent=remote?'Conta salva no servidor. Personagem permanente.':'Conta criada localmente; conecte à internet para fazer o backup.';bGo.disabled=false};
@@ -2046,6 +2064,7 @@ function frame(){
  if(menuOpen&&!m2.hidden){if(!PV.on)PV.enter()}else if(PV.on)PV.exit();
  if(menuOpen){lastT=t;if(PV.on){PV.step(t);PV.place()}else{playerSkinStep(t);setCam()}R.render(S,cam);requestAnimationFrame(frame);return}
  let I=input();const dt=Math.min(.05,t-lastT);lastT=t;
+ if(onlineMode){onlineStep(dt,t);requestAnimationFrame(frame);return}
  let kt=kWarp(Math.max(0,(t-kT0)*kSp)),ksh=SHOTS[((kN+Math.floor(kt/5))%4+4)%4];if(cs)ksh=cs;
  if(goalT>0){goalT-=dt;if(goalT<=0){fp.set(0,.24,0);bv.set(0,0,0);scored=false;inGoal=false;oConc=false;oHas=-1;oShotT=-1;oPickCD=2.5;OPS.forEach(o=>{o.g.position.set(o.hx,0,o.hz);o.sp=0})}}
  if(toastT>0){toastT-=dt;if(toastT<=0)toastEl.style.opacity=0}
