@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DT } from '../src/game/constants.js';
 import { Room, type Client } from '../src/rooms/room.js';
 import { RoomManager } from '../src/rooms/roomManager.js';
+
+afterEach(() => vi.useRealTimers());
 
 class FakeClient implements Client {
   messages: unknown[] = [];
@@ -134,6 +136,7 @@ describe('gerenciador de salas', () => {
   });
 
   it('busca partida com quatro jogadores e sorteia personagens únicos', () => {
+    vi.useFakeTimers();
     const manager = new RoomManager({ name: 'X', maxPlayers: 6, matchDuration: 60, scoreLimit: 3 });
     const room = manager.findMatch();
     expect(room).not.toBeNull();
@@ -143,6 +146,8 @@ describe('gerenciador de salas', () => {
     expect(room!.options.maxPlayers).toBe(4);
     expect(room!.teamSizes).toEqual({ home: 2, away: 2 });
     expect(new Set([...room!.players.values()].map((p) => p.character)).size).toBe(4);
+    expect(room!.status).toBe('lobby');
+    vi.advanceTimersByTime(10_000);
     expect(room!.status).toBe('playing');
   });
 });

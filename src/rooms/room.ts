@@ -123,7 +123,6 @@ export class Room {
 
     this.emptySince = null;
     if (this.options.matchmaking) this.scheduleMatchmakingStart();
-    if (this.options.matchmaking && this.players.size >= this.options.maxPlayers) this.startMatch();
     this.broadcastRoomState();
     logger.info(`[sala ${this.id}] ${client.name} entrou (${this.players.size}/${this.options.maxPlayers}) como ${character}`);
     return { ok: true, character, team };
@@ -241,9 +240,9 @@ export class Room {
     this.matchmakingTimer = setTimeout(() => {
       this.matchmakingTimer = null;
       if (this.status !== 'lobby') return;
-      if (this.connectedCount >= this.options.maxPlayers) this.startMatch();
+      if (this.connectedCount >= 2) this.startMatch();
       else if (this.players.size > 0) this.scheduleMatchmakingStart();
-    }, 8_000);
+    }, 10_000);
     this.matchmakingTimer.unref?.();
   }
 
