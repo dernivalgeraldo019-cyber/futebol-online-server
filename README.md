@@ -4,11 +4,11 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-22c55e.svg)](LICENSE)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-339933.svg)](https://nodejs.org)
 
-Servidor **autoritativo** para um jogo de futebol online. Node.js + TypeScript + WebSocket puro (`ws`), sem banco de dados: tudo em memória, salas isoladas, 30 ticks por segundo.
+Servidor **autoritativo** para um jogo de futebol online. Node.js + TypeScript + WebSocket puro (`ws`), sem banco de dados: tudo em memória, salas isoladas, 30 ticks por segundo. O jogo 3D enviado (`oi_estadio.html`) está hospedado como a página principal.
 
-Feito para você plugar o seu jogo (Unity, Godot, web, mobile) e jogar com os amigos sem reescrever a parte chata de rede.
+Feito para hospedar o seu jogo web agora e, na próxima etapa, plugar o cliente 3D no servidor para jogar com os amigos sem reescrever a parte chata de rede.
 
-![Playground do servidor](docs/playground.png)
+![Boneco 3D rodando online](docs/boneco-3d.png)
 
 ## O que já vem pronto
 
@@ -22,7 +22,9 @@ Feito para você plugar o seu jogo (Unity, Godot, web, mobile) e jogar com os am
 - **Proteções**: validação de todas as mensagens com Zod, rate limit por conexão, limite de 8 KB por pacote, normalização de vetores e sanitização de nomes.
 - **Observabilidade**: `GET /health`, `GET /metrics` (Prometheus) e `GET /api/rooms`.
 - **Playground web** embutido, com controles de teclado e joystick virtual para testar no celular.
-- **Docker**, `docker-compose`, **CI no GitHub Actions** e **33 testes** (física, regras, lobby) + smoke test end-to-end com dois bots.
+- **Jogo 3D Boneco 3D** servido em `/`, preservando estádio, torcida, goleiros, animações, placar e controles do arquivo enviado.
+- **Aplicativo Android** em `android/`: WebView fullscreen em modo paisagem, com workflow que gera o APK automaticamente.
+- **Docker**, `docker-compose`, **CI no GitHub Actions** e **34 testes** (física, regras, lobby) + smoke test end-to-end com dois bots.
 
 ## Rodando na sua máquina
 
@@ -31,7 +33,9 @@ npm install
 npm run dev
 ```
 
-Abra <http://localhost:8080> — o playground já está servido pelo próprio servidor. Crie uma sala no PC e entre com o código pelo celular (na mesma rede, usando o IP da máquina).
+Abra <http://localhost:8080> — o Boneco 3D já está servido pelo próprio servidor. O playground técnico da rede fica em <http://localhost:8080/server.html>.
+
+O APK é gerado pelo workflow **Android APK** do GitHub Actions e aparece em **Actions → Android APK → Artifacts** como `boneco-3d-debug-apk`.
 
 Sem modo dev:
 
@@ -43,7 +47,7 @@ npm start
 ## Testes
 
 ```bash
-npm test                 # 33 testes: física, regras de partida, lobby
+npm test                 # 34 testes: física, regras de partida, lobby
 npm run typecheck        # TypeScript estrito
 npm run build && npm run smoke   # sobe o servidor de verdade e joga com 2 bots
 ```
@@ -84,7 +88,10 @@ src/
 │   ├── room.ts           # lobby, times, snapshots
 │   └── roomManager.ts    # loop global de tick e ciclo de vida das salas
 └── utils/id.ts           # ids, tokens e códigos de sala
-public/index.html         # playground jogável no navegador
+public/index.html         # jogo 3D Boneco 3D enviado pelo usuário
+public/server.html        # playground técnico do servidor
+public/manus-routes.json  # rotas das páginas hospedadas
+android/                   # wrapper Android e build do APK
 docs/                     # protocolo, deploy e integração
 test/                     # vitest
 scripts/smoke.ts          # teste end-to-end com bots

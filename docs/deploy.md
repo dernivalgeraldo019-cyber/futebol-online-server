@@ -2,6 +2,8 @@
 
 O servidor é um processo Node.js único, sem banco de dados: tudo fica em memória. Basta expor **uma porta** (HTTP + WebSocket no mesmo lugar).
 
+O jogo 3D correto (`oi_estadio.html`) está em `/`. O playground de diagnóstico do servidor fica em `/server.html`; o endpoint multiplayer continua em `/ws`.
+
 ## 1. Docker (qualquer VPS)
 
 ```bash
