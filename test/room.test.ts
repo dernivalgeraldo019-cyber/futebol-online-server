@@ -133,15 +133,16 @@ describe('gerenciador de salas', () => {
     expect(manager.create()).toBeNull();
   });
 
-  it('busca partida e divide até cinco jogadores por time', () => {
+  it('busca partida com quatro jogadores e sorteia personagens únicos', () => {
     const manager = new RoomManager({ name: 'X', maxPlayers: 6, matchDuration: 60, scoreLimit: 3 });
     const room = manager.findMatch();
     expect(room).not.toBeNull();
     expect(room!.options.matchmaking).toBe(true);
-    for (let i = 0; i < 10; i++) room!.join(new FakeClient(`p${i}`, `Jogador ${i}`));
+    for (let i = 0; i < 4; i++) room!.join(new FakeClient(`p${i}`, `Jogador ${i}`));
 
-    expect(room!.options.maxPlayers).toBe(10);
-    expect(room!.teamSizes).toEqual({ home: 5, away: 5 });
+    expect(room!.options.maxPlayers).toBe(4);
+    expect(room!.teamSizes).toEqual({ home: 2, away: 2 });
+    expect(new Set([...room!.players.values()].map((p) => p.character)).size).toBe(4);
     expect(room!.status).toBe('playing');
   });
 });

@@ -11,6 +11,7 @@ import {
 import { clamp, clampLength, distance, length, normalize, type Vec2 } from './vec2.js';
 
 export type Team = 'home' | 'away';
+export type Character = 'B' | 'J' | 'N' | 'D';
 export type Phase = 'kickoff' | 'playing' | 'goal' | 'halfTime' | 'fullTime';
 export type MatchEndReason = 'time' | 'scoreLimit' | 'abandoned';
 
@@ -24,6 +25,7 @@ export interface InputState {
 export interface PlayerEntity {
   id: string;
   name: string;
+  character: Character;
   team: Team;
   number: number;
   pos: Vec2;
@@ -97,11 +99,12 @@ export class Match {
 
   // ------------------------------------------------------------------ jogadores
 
-  addPlayer(id: string, name: string, team: Team): PlayerEntity {
+  addPlayer(id: string, name: string, team: Team, character: Character = 'B'): PlayerEntity {
     const sameTeam = [...this.players.values()].filter((p) => p.team === team).length;
     const player: PlayerEntity = {
       id,
       name,
+      character,
       team,
       number: this.pickNumber(team),
       pos: { x: 0, y: 0 },

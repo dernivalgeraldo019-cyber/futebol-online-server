@@ -31,7 +31,7 @@ export class RoomManager {
 
     const options: RoomOptions = {
       name: (input.name ?? `Sala ${code}`).slice(0, 32),
-      maxPlayers: clampInt(input.maxPlayers ?? this.defaults.maxPlayers, 2, 22),
+      maxPlayers: clampInt(input.maxPlayers ?? this.defaults.maxPlayers, 2, 4),
       matchDuration: clampInt(input.matchDuration ?? this.defaults.matchDuration, 60, 1800),
       scoreLimit: clampInt(input.scoreLimit ?? this.defaults.scoreLimit, 1, 20),
       matchmaking: input.matchmaking ?? false,
@@ -48,7 +48,7 @@ export class RoomManager {
       (room) => room.options.matchmaking && room.status === 'lobby' && room.playerCount < room.options.maxPlayers,
     );
     if (open) return open;
-    return this.create({ name: 'Busca de partida', maxPlayers: 10, matchmaking: true });
+    return this.create({ name: 'Busca de partida — 4 jogadores', maxPlayers: 4, matchmaking: true });
   }
 
   get(id: string): Room | undefined {

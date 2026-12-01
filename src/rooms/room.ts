@@ -11,6 +11,7 @@ export interface Client {
 export interface RoomPlayer {
   id: string;
   name: string;
+  character: Character;
   team: Team;
   ready: boolean;
   connected: boolean;
@@ -27,11 +28,16 @@ export interface RoomOptions {
   matchmaking?: boolean;
 }
 
+export type Character = 'B' | 'J' | 'N' | 'D';
+const CHARACTERS: Character[] = ['B', 'J', 'N', 'D'];
+
 export type RoomStatus = 'lobby' | 'playing' | 'finished';
 
 export interface JoinResult {
   ok: boolean;
   error?: string;
+  character?: Character;
+  team?: Team;
 }
 
 const round = (n: number): number => Math.round(n * 100) / 100;
@@ -89,6 +95,9 @@ export class Room {
 
     const sizes = this.teamSizes;
     const team: Team = sizes.home <= sizes.away ? 'home' : 'away';
+    const usedCharacters = new Set([...this.players.values()].map((p) => p.character));
+    const availableCharacters = CHARACTERS.filter((character) => !usedCharacters.has(character));
+    const character = availableCharacters[Math.floor(Math.random() * availableCharacters.length)] ?? 'B';
     const usedNumbers = new Set(
       [...this.players.values()].filter((p) => p.team === team).map((p) => p.number),
     );
@@ -103,6 +112,7 @@ export class Room {
     this.players.set(client.id, {
       id: client.id,
       name: client.name,
+      character,
       team,
       ready: false,
       connected: true,
@@ -115,8 +125,8 @@ export class Room {
     if (this.options.matchmaking) this.scheduleMatchmakingStart();
     if (this.options.matchmaking && this.players.size >= this.options.maxPlayers) this.startMatch();
     this.broadcastRoomState();
-    logger.info(`[sala ${this.id}] ${client.name} entrou (${this.players.size}/${this.options.maxPlayers})`);
-    return { ok: true };
+    logger.info(`[sala ${this.id}] ${client.name} entrou (${this.players.size}/${this.options.maxPlayers}) como ${character}`);
+    return { ok: true, character, team };
   }
 
   reconnect(playerId: string, client: Client): JoinResult {
@@ -231,7 +241,7 @@ export class Room {
     this.matchmakingTimer = setTimeout(() => {
       this.matchmakingTimer = null;
       if (this.status !== 'lobby') return;
-      if (this.connectedCount >= 2) this.startMatch();
+      if (this.connectedCount >= this.options.maxPlayers) this.startMatch();
       else if (this.players.size > 0) this.scheduleMatchmakingStart();
     }, 8_000);
     this.matchmakingTimer.unref?.();
@@ -247,7 +257,7 @@ export class Room {
 
     for (const p of this.players.values()) {
       if (!p.connected) continue;
-      match.addPlayer(p.id, p.name, p.team);
+      match.addPlayer(p.id, p.name, p.team, p.character);
     }
 
     if (match.players.size < 2) {
@@ -348,6 +358,7 @@ export class Room {
     const players = [...this.players.values()].map((p) => ({
       id: p.id,
       name: p.name,
+      character: p.character,
       team: p.team,
       ready: p.ready,
       connected: p.connected,
@@ -411,6 +422,7 @@ export class Room {
         name: p.name,
         team: p.team,
         number: p.number,
+        character: this.players.get(p.id)?.character ?? 'B',
         x: round(p.pos.x),
         y: round(p.pos.y),
         vx: round(p.vel.x),

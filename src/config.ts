@@ -11,7 +11,7 @@ export const config = {
   port: intEnv('PORT', 8080),
   host: process.env.HOST ?? '0.0.0.0',
   maxRooms: intEnv('MAX_ROOMS', 200),
-  maxPlayersPerRoom: intEnv('MAX_PLAYERS_PER_ROOM', 12),
+  maxPlayersPerRoom: intEnv('MAX_PLAYERS_PER_ROOM', 4),
   maxMessagesPerSecond: intEnv('MAX_MESSAGES_PER_SECOND', 90),
   matchDuration: intEnv('MATCH_DURATION_SECONDS', 300),
   scoreLimit: intEnv('SCORE_LIMIT', 5),

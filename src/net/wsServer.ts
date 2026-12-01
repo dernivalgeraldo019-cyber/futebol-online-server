@@ -277,7 +277,7 @@ export class GameServer {
       type: 'joined',
       roomId: room.id,
       name: room.options.name,
-      you: { id: conn.playerId, name: conn.name, team: room.players.get(conn.playerId)?.team ?? 'home' },
+      you: { id: conn.playerId, name: conn.name, character: room.players.get(conn.playerId)?.character ?? 'B', team: room.players.get(conn.playerId)?.team ?? 'home' },
     });
     room.broadcastRoomState();
   }
