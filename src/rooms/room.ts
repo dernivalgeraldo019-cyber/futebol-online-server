@@ -421,7 +421,7 @@ export class Room {
         name: p.name,
         team: p.team,
         number: p.number,
-        character: this.players.get(p.id)?.character ?? 'B',
+        character: p.character,
         x: round(p.pos.x),
         y: round(p.pos.y),
         vx: round(p.vel.x),
