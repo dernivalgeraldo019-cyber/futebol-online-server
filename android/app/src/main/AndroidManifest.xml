@@ -6,6 +6,7 @@
         android:allowBackup="false"
         android:hardwareAccelerated="true"
         android:label="Boneco 3D"
+        android:description="Boneco 3D © Kaio Filipe — versão oficial"
         android:supportsRtl="true"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">

@@ -1,0 +1,9 @@
+{
+  "app": "Boneco 3D",
+  "version": "1.0.1",
+  "owner": "Kaio Filipe",
+  "copyright": "Boneco 3D © Kaio Filipe",
+  "official": true,
+  "remoteUpdates": true,
+  "notes": "Versão oficial do jogo. Alterações não autorizadas não representam o projeto oficial."
+}
