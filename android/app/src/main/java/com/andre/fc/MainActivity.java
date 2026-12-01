@@ -13,7 +13,7 @@ import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
     private static final String REMOTE_GAME_URL =
-        "https://raw.githubusercontent.com/dernivalgeraldo019-cyber/futebol-online-server/main/public/index.html";
+        "https://raw.githack.com/dernivalgeraldo019-cyber/futebol-online-server/main/public/index.html";
     private WebView webView;
     private boolean remoteAttempted;
 
