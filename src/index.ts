@@ -110,27 +110,42 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
     if (!['B', 'J', 'N', 'D'].includes(String(character))) {
       return sendJson(res, 400, { error: 'character_invalid', message: 'Escolha um personagem válido.' });
     }
-    const created = await accounts.create({ name, character: character as Character });
-    return sendJson(res, 201, created);
+    try {
+      const created = await accounts.create({ name, character: character as Character });
+      return sendJson(res, 201, created);
+    } catch (error) {
+      logger.error('Falha ao salvar conta', error);
+      return sendJson(res, 503, { error: 'account_storage_unavailable', message: 'Não foi possível salvar a conta agora. Tente novamente.' });
+    }
   }
 
   if (url.pathname === '/api/accounts/restore' && req.method === 'POST') {
     const body = await readJson(req);
     const id = typeof body?.id === 'string' ? body.id : '';
     const recoveryCode = typeof body?.recoveryCode === 'string' ? body.recoveryCode : '';
-    const restored = await accounts.restore(id, recoveryCode);
-    return restored ? sendJson(res, 200, restored) : sendJson(res, 401, { error: 'recovery_invalid', message: 'Código de recuperação inválido.' });
+    try {
+      const restored = await accounts.restore(id, recoveryCode);
+      return restored ? sendJson(res, 200, restored) : sendJson(res, 401, { error: 'recovery_invalid', message: 'Código de recuperação inválido.' });
+    } catch (error) {
+      logger.error('Falha ao restaurar conta', error);
+      return sendJson(res, 503, { error: 'account_storage_unavailable', message: 'Não foi possível acessar as contas agora. Tente novamente.' });
+    }
   }
 
   const accountMatch = url.pathname.match(/^\/api\/accounts\/([a-f0-9]+)$/);
   if (accountMatch && req.method === 'PATCH') {
     const body = await readJson(req);
     const progress = body?.progress && typeof body.progress === 'object' ? body.progress as Record<string, unknown> : undefined;
-    const updated = await accounts.update(accountMatch[1], bearer(req), {
-      name: typeof body?.name === 'string' ? body.name : undefined,
-      progress: progress as never,
-    });
-    return updated ? sendJson(res, 200, { account: updated }) : sendJson(res, 401, { error: 'auth_invalid', message: 'Token da conta inválido.' });
+    try {
+      const updated = await accounts.update(accountMatch[1], bearer(req), {
+        name: typeof body?.name === 'string' ? body.name : undefined,
+        progress: progress as never,
+      });
+      return updated ? sendJson(res, 200, { account: updated }) : sendJson(res, 401, { error: 'auth_invalid', message: 'Token da conta inválido.' });
+    } catch (error) {
+      logger.error('Falha ao salvar progresso', error);
+      return sendJson(res, 503, { error: 'account_storage_unavailable', message: 'Não foi possível salvar o progresso agora. Tente novamente.' });
+    }
   }
 
   if (url.pathname === '/metrics') {

@@ -24,7 +24,9 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/public ./public
 COPY package.json ./
 
-USER node
+# O disco persistente do Render é montado em runtime em /app/data.
+# O processo precisa conseguir criar accounts.json nesse volume.
+RUN mkdir -p /app/data && chown -R node:node /app/data
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
