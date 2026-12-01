@@ -1959,7 +1959,15 @@ function playerSkinStep(t){
  const dtp=Math.min(.05,Math.max(0,t-drLt));drLt=t;
  if(curSkin==='J'){const T={pelvisY:1.48,pelvisRotY:0,pelvisRotZ:0,waistRotX:0,waistRotY:0,chestRotX:0,headRotY:0,headRotX:0,shoulderLX:0,shoulderLZ:-.22,elbowLX:-.25,shoulderRX:0,shoulderRZ:.22,elbowRX:-.25,hipLX:0,hipLZ:-.04,kneeLX:0,hipRX:0,hipRZ:.04,kneeRX:0,ponyRotX:.1,ponyRotZ:0};
   g2j(playerZ(),T);T.ponyRotX=.15+Math.min(.5,spd*.07);T.ponyRotZ=Math.sin(t*9)*Math.min(.2,spd*.03);applyTJ(JR,T,1,t);JR.pelvis.rotation.x=J.hips.rotation.x}
- else if(curSkin==='N')CQ.applyZ(playerZ());
+ else if(curSkin==='N'){
+  const action=cur==='kick'||cur==='juggle'||cur==='flip'||cur==='dance'||cur==='jump'||cur==='wave';
+  if(cur==='kick'){
+   const phase=onlineMode&&onlineActionT>0?clamp((.55-onlineActionT)/.55,0,1):clamp((((clock.getElapsedTime()-kT0)*kSp)%5)/5,0,1);
+   CQ.apply('kick',t,phase,1)
+  }else if(cur==='run'||cur==='walk'||spd>.5)CQ.apply('run',t,0,1);
+  else if(action)CQ.apply('victory',t,0,1);
+  else CQ.apply('idle',t,0,1)
+ }
  else if(curSkin==='D'){if(!act&&!air&&!shOn&&(!dribbling||bzl<.3)&&!(callT>0)&&(cur==='run'||cur==='walk'||cur==='idle')){{const kk=clamp(spd/10.2,0,1);drPh+=dtp*(5.8+6.2*kk);DR.setMove(drPh,kk,0);DR.setLean(clamp(bodyLean*.9,-.4,.4))}DR.apply(spd>.6&&cur!=='idle'?'move':'idle',t,.3)}else DR.applyZ(playerZ());DR.update(1/60)}}
 function setPlayerSkin(k){
  curSkin=k;
