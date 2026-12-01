@@ -60,6 +60,8 @@ O serviço está configurado no plano pago `0.5c-512mb` porque o Render só ofer
 
 O WebSocket funciona nativamente. No plano free a instância dorme após inatividade — a primeira conexão pode levar alguns segundos.
 
+Servidor publicado atualmente: `https://futebol-online-server.onrender.com`. Health check: `/health`; WebSocket seguro: `wss://futebol-online-server.onrender.com/ws`.
+
 ## 4. Railway
 
 ```bash

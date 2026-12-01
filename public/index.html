@@ -1975,7 +1975,7 @@ if(account?.skin&&['B','J','N','D'].includes(account.skin)){setPlayerSkin(accoun
 function setMenu(panel){m1.hidden=panel!=='home';m2.hidden=panel!=='player';mOnline.hidden=panel!=='online';mRestore.hidden=panel!=='restore';if(panel==='player')refreshAccountPanel()}
 function refreshAccountPanel(){const locked=!!account;playerTitleEl.textContent=locked?'Seu personagem':'Crie sua conta';playerSubtitleEl.textContent=locked?'Este personagem é permanente e não pode ser trocado.':'Escolha seu personagem. Depois da confirmação, não será possível trocar.';accountLockEl.hidden=!locked;bGo.textContent=locked?'Continuar':'Criar conta';document.querySelectorAll('#m2 .card').forEach(b=>{b.classList.toggle('locked',locked);b.disabled=locked})}
 function chooseAccountThen(next){if(account){next();return}setMenu('player');menuStatusEl.className='menu-status';menuStatusEl.textContent='Crie sua conta escolhendo um personagem.'}
-const DEFAULT_SERVER_URL='https://boneco-3d-server.onrender.com';
+const DEFAULT_SERVER_URL='https://futebol-online-server.onrender.com';
 function configuredServer(){return window.BONECO3D_SERVER_URL||new URLSearchParams(location.search).get('server')||((/raw\.githubusercontent\.com|raw\.githack\.com/.test(location.hostname))?DEFAULT_SERVER_URL:'')}
 function apiBase(){const configured=configuredServer();return configured||((location.protocol==='http:'||location.protocol==='https:')?location.origin:'')}
 async function createRemoteAccount(name){const base=apiBase();if(!base)return null;try{const r=await fetch(base+'/api/accounts',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,character:curSkin})});if(!r.ok)return null;return await r.json()}catch(_){return null}}
