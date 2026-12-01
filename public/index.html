@@ -2037,9 +2037,10 @@ function frame(){
    cutBrake+=(1.0-cutBrake)*Math.min(1,dt*5.5);
    sideStepPhase+=(0-sideStepPhase)*Math.min(1,dt*5.5);
   }
-  // --- VELOCIDADE DE CORRIDA AUMENTADA (Craque veloz!) ---
-  const baseTopSpd=cur==='run'?9.8:3.6;
-  const tv=(.5+I.m*baseTopSpd)*(cur==='kick'?.6:1)*(pro?.5:1)*(turn?.85:1)*brake*cutBrake*(nb?Math.max(.4,Math.cos(Math.min(absDa,2.2)*.5)):1);
+  // --- VELOCIDADE DE CORRIDA: o craque de dreads mantém a velocidade normal nas curvas ---
+  const baseTopSpd=cur==='run'?(curSkin==='D'?10.2:9.8):3.6;
+  const turnSpeedFactor=curSkin==='D'?1:(nb?Math.max(.4,Math.cos(Math.min(absDa,2.2)*.5)):1);
+  const tv=(.5+I.m*baseTopSpd)*(cur==='kick'?.6:1)*(pro?.5:1)*(turn?.85:1)*brake*cutBrake*turnSpeedFactor;
   spd+=(tv-spd)*Math.min(1,dt*(spd<tv?6.5:8.0));
   // --- VETOR DE MOVIMENTO COM CONDUÇÃO DE MASSA E PASSO LATERAL ---
   const fwdX=Math.sin(root.rotation.y),fwdZ=Math.cos(root.rotation.y);
@@ -2052,7 +2053,7 @@ function frame(){
   root.position.x=clamp(root.position.x+mx*sM*dt,-(FW+.5),FW+.5);
   root.position.z=clamp(root.position.z+mz*sM*dt,-(FL-.5),FL-.5);
   // --- INCLINAÇÃO DO CORPO E ROTAÇÃO DO TRONCO ---
-  const speedRatio=clamp(spd/9.8,0,1);
+  const speedRatio=clamp(spd/(curSkin==='D'?10.2:9.8),0,1);
   // Inclinação lateral na curva (Z roll): negativa p/ esquerda, positiva p/ direita
   const targetLean=-turnDir*Math.min(.44,(Math.abs(turnAngVel)*.055+Math.min(1.2,absDa)*.28)*(.28+.72*speedRatio));
   bodyLean+=(targetLean-bodyLean)*Math.min(1,dt*8.5);
