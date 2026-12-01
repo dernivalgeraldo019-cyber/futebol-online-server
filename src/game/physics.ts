@@ -169,7 +169,7 @@ export interface Kickable extends Body {
  * Tenta chutar: só funciona se a bola estiver no alcance.
  * Retorna `true` se a bola foi tocada.
  */
-export function tryKick(player: Kickable, ball: Ball, power = PLAYER.kickPower): boolean {
+export function tryKick(player: Kickable, ball: Ball, power: number = PLAYER.kickPower): boolean {
   if (distance(player.pos, ball.pos) > PLAYER.kickRange + BALL.radius) return false;
 
   const toBall = normalize({ x: ball.pos.x - player.pos.x, y: ball.pos.y - player.pos.y });

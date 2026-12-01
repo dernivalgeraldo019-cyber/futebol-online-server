@@ -9,6 +9,16 @@ const finite = z.number().refine(Number.isFinite, { message: 'número inválido'
 
 export const Vec2Schema = z.object({ x: finite, y: finite });
 
+export const PlayerActionSchema = z.enum([
+  'kick',
+  'pass',
+  'highPass',
+  'lowPass',
+  'juggle',
+  'flip',
+  'call',
+]);
+
 export const ClientMessageSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('hello'),
@@ -32,7 +42,9 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     seq: z.number().int().min(0).max(1_000_000_000).optional(),
     move: Vec2Schema.optional(),
     sprint: z.boolean().optional(),
+    protect: z.boolean().optional(),
     kick: z.boolean().optional(),
+    action: PlayerActionSchema.optional(),
   }),
   z.object({ type: z.literal('ping'), t: finite.optional() }),
 ]);

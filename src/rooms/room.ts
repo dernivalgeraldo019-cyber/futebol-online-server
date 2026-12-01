@@ -1,5 +1,5 @@
 import { SNAPSHOT_HZ } from '../game/constants.js';
-import { Match, type MatchEvent, type Team } from '../game/match.js';
+import { Match, type MatchEvent, type PlayerAction, type Team } from '../game/match.js';
 import { logger } from '../logger.js';
 
 export interface Client {
@@ -276,7 +276,7 @@ export class Room {
 
   // ------------------------------------------------------------- partida
 
-  setInput(playerId: string, input: { seq?: number; move?: { x: number; y: number }; sprint?: boolean; kick?: boolean }): void {
+  setInput(playerId: string, input: { seq?: number; move?: { x: number; y: number }; sprint?: boolean; protect?: boolean; kick?: boolean; action?: PlayerAction }): void {
     if (!this.match || this.status !== 'playing') return;
     this.match.setInput(playerId, input);
   }
@@ -430,6 +430,8 @@ export class Room {
         fy: round(p.facing.y),
         stamina: Math.round(p.stamina),
         seq: p.lastSeq,
+        action: p.action,
+        actionT: round(p.actionTimer),
       })),
     };
   }

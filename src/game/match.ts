@@ -12,13 +12,16 @@ import { clamp, clampLength, distance, length, normalize, type Vec2 } from './ve
 
 export type Team = 'home' | 'away';
 export type Character = 'B' | 'J' | 'N' | 'D';
+export type PlayerAction = 'kick' | 'pass' | 'highPass' | 'lowPass' | 'juggle' | 'flip' | 'call';
 export type Phase = 'kickoff' | 'playing' | 'goal' | 'halfTime' | 'fullTime';
 export type MatchEndReason = 'time' | 'scoreLimit' | 'abandoned';
 
 export interface InputState {
   move: Vec2;
   sprint: boolean;
+  protect: boolean;
   kick: boolean;
+  action?: PlayerAction;
   seq: number;
 }
 
@@ -34,6 +37,8 @@ export interface PlayerEntity {
   stamina: number;
   lastSeq: number;
   kickCooldown: number;
+  action: PlayerAction | null;
+  actionTimer: number;
 }
 
 export interface Score {
@@ -70,7 +75,14 @@ const FORMATION: Vec2[] = [
   { x: 48, y: FIELD.width / 2 },
 ];
 
-const ZERO_INPUT: InputState = { move: { x: 0, y: 0 }, sprint: false, kick: false, seq: 0 };
+const ZERO_INPUT: InputState = { move: { x: 0, y: 0 }, sprint: false, protect: false, kick: false, seq: 0 };
+
+const CHARACTER_RULES: Record<Character, { speed: number; sprintSpeed: number; kickPower: number }> = {
+  B: { speed: 1, sprintSpeed: 1, kickPower: 19 },
+  J: { speed: 1.02, sprintSpeed: 1.02, kickPower: 17 },
+  N: { speed: 1.03, sprintSpeed: 1.04, kickPower: 22 },
+  D: { speed: 1.04, sprintSpeed: 1.085, kickPower: 19 },
+};
 
 /**
  * Partida autoritativa. O cliente só manda intenção (`move`, `sprint`, `kick`);
@@ -113,6 +125,8 @@ export class Match {
       stamina: PLAYER.staminaMax,
       lastSeq: 0,
       kickCooldown: 0,
+      action: null,
+      actionTimer: 0,
     };
 
     const slot = FORMATION[sameTeam % FORMATION.length] ?? FORMATION[0]!;
@@ -167,8 +181,10 @@ export class Match {
     this.inputs.set(id, {
       move,
       sprint: partial.sprint ?? current.sprint,
+      protect: partial.protect ?? current.protect,
       kick: partial.kick ?? false,
       seq,
+      action: partial.action,
     });
   }
 
@@ -245,8 +261,9 @@ export class Match {
       if (!frozen) {
         const dir = clampLength(input.move, 1);
         const wantsToMove = length(dir) > 0.1;
-        const sprinting = input.sprint && p.stamina > 0 && wantsToMove;
-        const speed = sprinting ? PLAYER.sprintSpeed : PLAYER.speed;
+        const rules = CHARACTER_RULES[p.character];
+        const sprinting = input.sprint && !input.protect && p.stamina > 0 && wantsToMove;
+        const speed = (sprinting ? PLAYER.sprintSpeed : PLAYER.speed) * (sprinting ? rules.sprintSpeed : rules.speed);
 
         target = { x: dir.x * speed, y: dir.y * speed };
 
@@ -255,7 +272,13 @@ export class Match {
 
         if (wantsToMove) p.facing = normalize(dir);
 
-        if (input.kick && this.phase === 'playing') this.handleKick(p);
+        // Uma mensagem pode carregar `kick` por compatibilidade ou uma ação
+        // explícita. A ação explícita tem precedência para não chutar duas vezes.
+        if (this.phase === 'playing') {
+          if (input.action) this.handleAction(p, input.action);
+          else if (input.kick) this.handleAction(p, 'kick');
+        }
+        if (input.action || input.kick) this.inputs.set(p.id, { ...input, action: undefined, kick: false });
       } else {
         p.stamina = Math.min(PLAYER.staminaMax, p.stamina + PLAYER.staminaRegen * dt);
       }
@@ -268,12 +291,24 @@ export class Match {
       p.pos.y = clamp(p.pos.y + p.vel.y * dt, PLAYER.radius, FIELD.width - PLAYER.radius);
 
       p.lastSeq = input.seq;
+      p.actionTimer = Math.max(0, p.actionTimer - dt);
+      if (p.actionTimer === 0) p.action = null;
     }
   }
 
-  private handleKick(player: PlayerEntity): void {
+  private handleAction(player: PlayerEntity, action: PlayerAction): void {
+    player.action = action;
+    player.actionTimer = action === 'flip' ? 2.4 : action === 'juggle' ? 1.2 : action === 'call' ? 0.65 : 0.55;
+    if (action === 'kick' || action === 'pass' || action === 'highPass' || action === 'lowPass') {
+      const base = CHARACTER_RULES[player.character].kickPower;
+      const power = base * (action === 'highPass' ? 1.08 : action === 'lowPass' ? 0.78 : action === 'pass' ? 0.86 : 1);
+      this.handleKick(player, power);
+    }
+  }
+
+  private handleKick(player: PlayerEntity, power: number = PLAYER.kickPower): void {
     if (player.kickCooldown > 0) return;
-    const touched = tryKick(player, this.ball);
+    const touched = tryKick(player, this.ball, power);
     if (!touched) return;
     player.kickCooldown = PLAYER.kickCooldown;
     this.events.push({ type: 'kick', playerId: player.id, team: player.team });
@@ -365,6 +400,8 @@ export class Match {
       p.facing = { x: p.team === 'home' ? 1 : -1, y: 0 };
       p.stamina = PLAYER.staminaMax;
       p.kickCooldown = 0;
+      p.action = null;
+      p.actionTimer = 0;
       this.clearInput(p.id);
     }
 

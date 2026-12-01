@@ -206,7 +206,9 @@ export class GameServer {
             seq: msg.seq,
             move: msg.move,
             sprint: msg.sprint,
+            protect: msg.protect,
             kick: msg.kick,
+            action: msg.action,
           });
         }
         return;

@@ -203,7 +203,7 @@ Códigos: `invalid_message`, `not_authenticated`, `already_in_room`, `room_not_f
 | `GET /health` | status, uptime, salas e jogadores |
 | `GET /api/rooms` | lista pública de salas |
 | `GET /metrics` | métricas em formato Prometheus |
-| `GET /` | playground web |
+| `GET /` | aplicativo web do jogo 3D e modo online único |
 
 ## Limites de proteção
 

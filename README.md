@@ -21,7 +21,7 @@ Feito para hospedar o seu jogo web agora e, na próxima etapa, plugar o cliente 
 - **Reconexão**: token salvo no cliente devolve o jogador para a mesma partida em até 60 s (internet caiu, celular trocou de rede, etc.).
 - **Proteções**: validação de todas as mensagens com Zod, rate limit por conexão, limite de 8 KB por pacote, normalização de vetores e sanitização de nomes.
 - **Observabilidade**: `GET /health`, `GET /metrics` (Prometheus) e `GET /api/rooms`.
-- **Playground web** embutido, com controles de teclado e joystick virtual para testar no celular.
+- **Aplicativo 3D online** com controles de teclado e joystick virtual para jogar no celular.
 - **Jogo 3D Boneco 3D** servido em `/`, preservando estádio, torcida, goleiros, animações, placar e controles do arquivo enviado.
 - **Aplicativo Android** em `android/`: WebView fullscreen em modo paisagem, com workflow que gera o APK automaticamente.
 - **Docker**, `docker-compose`, **CI no GitHub Actions** e **35 testes** (física, regras, lobby e matchmaking) + smoke test end-to-end com dois bots.
@@ -33,7 +33,7 @@ npm install
 npm run dev
 ```
 
-Abra <http://localhost:8080> — o Boneco 3D já está servido pelo próprio servidor. O playground técnico da rede fica em <http://localhost:8080/server.html>.
+Abra <http://localhost:8080> — o Boneco 3D e seu único modo online são servidos pelo próprio servidor.
 
 No modo online, o botão **Buscar partida** coloca o jogador em uma fila automática. Cada partida aceita até 10 jogadores, divididos de forma equilibrada em dois times de no máximo 5. A partida inicia imediatamente quando lota ou após 8 segundos com pelo menos 2 jogadores; assim, dois jogadores ficam automaticamente um em cada lado.
 
@@ -90,8 +90,7 @@ src/
 │   ├── room.ts           # lobby, times, snapshots
 │   └── roomManager.ts    # loop global de tick e ciclo de vida das salas
 └── utils/id.ts           # ids, tokens e códigos de sala
-public/index.html         # jogo 3D Boneco 3D enviado pelo usuário
-public/server.html        # playground técnico do servidor
+public/index.html         # aplicativo/jogo 3D Boneco 3D e modo online único
 public/manus-routes.json  # rotas das páginas hospedadas
 android/                   # wrapper Android e build do APK
 docs/                     # protocolo, deploy e integração

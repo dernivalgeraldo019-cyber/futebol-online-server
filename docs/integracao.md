@@ -159,7 +159,7 @@ const alpha = (now - lastSnapshotAt) / (1000 / 15);
 const x = lerp(prev.x, curr.x, Math.min(alpha, 1));
 ```
 
-Isso resolve 90% da sensação de "travado". O playground em `public/index.html` já faz exatamente isso.
+Isso resolve 90% da sensação de "travado". O cliente 3D em `public/index.html` já faz exatamente isso.
 
 ### Predição local do seu jogador (opcional, mais fluido)
 
