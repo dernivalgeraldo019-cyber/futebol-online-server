@@ -29,14 +29,22 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build debug APK
+      - name: Build debug and protected release APKs
         working-directory: android
-        run: gradle --no-daemon assembleDebug
+        run: gradle --no-daemon assembleDebug assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: boneco-3d-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload protected release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: boneco-3d-release-apk
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
           retention-days: 30

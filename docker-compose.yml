@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    volumes:
+      - ./data:/app/data
     environment:
       PORT: "8080"
       HOST: "0.0.0.0"
@@ -13,6 +15,7 @@ services:
       MAX_PLAYERS_PER_ROOM: "12"
       MATCH_DURATION_SECONDS: "300"
       SCORE_LIMIT: "5"
+      ACCOUNT_FILE: "/app/data/accounts.json"
       LOG_LEVEL: "info"
     healthcheck:
       test:

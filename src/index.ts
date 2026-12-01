@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
+import { AccountStore, type Character } from './accounts/accountStore.js';
 import { logger, setLogLevel } from './logger.js';
 import { GameServer } from './net/wsServer.js';
 
@@ -30,6 +31,28 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
     'access-control-allow-origin': config.corsOrigin,
   });
   res.end(payload);
+}
+
+async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += data.length;
+    if (size > 64 * 1024) return null;
+    chunks.push(data);
+  }
+  try {
+    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    return parsed && typeof parsed === 'object' ? parsed as Record<string, unknown> : null;
+  } catch {
+    return null;
+  }
+}
+
+function bearer(req: IncomingMessage): string {
+  const value = req.headers.authorization ?? '';
+  return value.startsWith('Bearer ') ? value.slice(7) : '';
 }
 
 function healthBody(game: GameServer): Record<string, unknown> {
@@ -70,8 +93,8 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'access-control-allow-origin': config.corsOrigin,
-      'access-control-allow-methods': 'GET,OPTIONS',
-      'access-control-allow-headers': 'content-type',
+      'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS',
+      'access-control-allow-headers': 'content-type,authorization',
     });
     res.end();
     return;
@@ -79,6 +102,36 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
 
   if (url.pathname === '/health') return sendJson(res, 200, healthBody(game));
   if (url.pathname === '/api/rooms') return sendJson(res, 200, { rooms: game.rooms.list() });
+
+  if (url.pathname === '/api/accounts' && req.method === 'POST') {
+    const body = await readJson(req);
+    const name = typeof body?.name === 'string' ? body.name : '';
+    const character = body?.character;
+    if (!['B', 'J', 'N', 'D'].includes(String(character))) {
+      return sendJson(res, 400, { error: 'character_invalid', message: 'Escolha um personagem válido.' });
+    }
+    const created = await accounts.create({ name, character: character as Character });
+    return sendJson(res, 201, created);
+  }
+
+  if (url.pathname === '/api/accounts/restore' && req.method === 'POST') {
+    const body = await readJson(req);
+    const id = typeof body?.id === 'string' ? body.id : '';
+    const recoveryCode = typeof body?.recoveryCode === 'string' ? body.recoveryCode : '';
+    const restored = await accounts.restore(id, recoveryCode);
+    return restored ? sendJson(res, 200, restored) : sendJson(res, 401, { error: 'recovery_invalid', message: 'Código de recuperação inválido.' });
+  }
+
+  const accountMatch = url.pathname.match(/^\/api\/accounts\/([a-f0-9]+)$/);
+  if (accountMatch && req.method === 'PATCH') {
+    const body = await readJson(req);
+    const progress = body?.progress && typeof body.progress === 'object' ? body.progress as Record<string, unknown> : undefined;
+    const updated = await accounts.update(accountMatch[1], bearer(req), {
+      name: typeof body?.name === 'string' ? body.name : undefined,
+      progress: progress as never,
+    });
+    return updated ? sendJson(res, 200, { account: updated }) : sendJson(res, 401, { error: 'auth_invalid', message: 'Token da conta inválido.' });
+  }
 
   if (url.pathname === '/metrics') {
     const body = [
@@ -108,6 +161,9 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
 });
 
 const game = new GameServer(server);
+const accounts = new AccountStore(config.accountFile);
+
+await accounts.load();
 
 server.listen(config.port, config.host, () => {
   logger.info(`Servidor de futebol online ouvindo em http://${config.host}:${config.port}`);

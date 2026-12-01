@@ -101,6 +101,7 @@ No `fly.toml`, mantenha `internal_port = 8080` e:
 | `SCORE_LIMIT` | 5 | gols para encerrar |
 | `RECONNECT_GRACE_SECONDS` | 60 | tempo que a vaga fica reservada |
 | `LOG_LEVEL` | info | debug, info, warn, error |
+| `ACCOUNT_FILE` | `./data/accounts.json` | arquivo persistente de contas e progresso; use um volume/disk persistente |
 
 ## Escala
 
@@ -123,3 +124,5 @@ Para escalar horizontalmente há duas rotas:
 - [ ] `SCORE_LIMIT` e `MATCH_DURATION_SECONDS` ajustados ao seu jogo.
 - [ ] Healthcheck apontando para `/health`.
 - [ ] Backup/versionamento do código no GitHub com CI verde.
+- [ ] Volume persistente montado para `ACCOUNT_FILE` (não deixe contas apenas no disco efêmero do container).
+- [ ] Código de recuperação entregue ao jogador com segurança.

@@ -17,6 +17,7 @@ export const config = {
   scoreLimit: intEnv('SCORE_LIMIT', 5),
   reconnectGraceSeconds: intEnv('RECONNECT_GRACE_SECONDS', 60),
   corsOrigin: process.env.CORS_ORIGIN ?? '*',
+  accountFile: process.env.ACCOUNT_FILE ?? './data/accounts.json',
   logLevel: (process.env.LOG_LEVEL ?? 'info') as 'debug' | 'info' | 'warn' | 'error',
   nodeEnv: process.env.NODE_ENV ?? 'development',
 } as const;
