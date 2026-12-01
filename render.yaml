@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: boneco-3d-server
+    runtime: docker
+    plan: 0.5c-512mb
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: ACCOUNT_FILE
+        value: /app/data/accounts.json
+      - key: MAX_ROOMS
+        value: "200"
+      - key: MAX_PLAYERS_PER_ROOM
+        value: "12"
+      - key: MATCH_DURATION_SECONDS
+        value: "300"
+      - key: SCORE_LIMIT
+        value: "5"
+      - key: RECONNECT_GRACE_SECONDS
+        value: "60"
+      - key: LOG_LEVEL
+        value: info
+    disk:
+      name: boneco-3d-data
+      mountPath: /app/data
+      sizeGB: 1

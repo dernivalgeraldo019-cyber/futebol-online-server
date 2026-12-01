@@ -54,10 +54,9 @@ Se usar Cloudflare, deixe o modo **Full (strict)** e desative o "WebSockets" ape
 
 ## 3. Render
 
-1. New → Web Service → conecte o repositório.
-2. Runtime: **Docker** (o `Dockerfile` já está pronto) ou Node com `npm ci && npm run build` e start `node dist/index.js`.
-3. Health check path: `/health`.
-4. O Render injeta `PORT` automaticamente; não é preciso configurar.
+O repositório já contém `render.yaml`. No Render, use **New → Blueprint**, conecte o repositório e confirme o serviço `boneco-3d-server`. O Blueprint usa o `Dockerfile`, configura o health check `/health`, mantém HTTP e WebSocket na mesma porta e monta um disco de 1 GB em `/app/data` para preservar contas.
+
+O serviço está configurado no plano pago `0.5c-512mb` porque o Render só oferece discos persistentes para web services pagos. Sem esse disco, o servidor pode perder `accounts.json` em reinícios ou novos deploys. O Render injeta `PORT` automaticamente; não é preciso fixar essa variável.
 
 O WebSocket funciona nativamente. No plano free a instância dorme após inatividade — a primeira conexão pode levar alguns segundos.
 
