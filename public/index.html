@@ -1697,7 +1697,7 @@ function mate3Step(dt,t){
   const spdRat=clamp(c3V/10.5,0,1);const targetLean=-Math.sign(df)*Math.min(.42,Math.abs(df)*.38*spdRat);
   c3Lean+=(targetLean-c3Lean)*Math.min(1,dt*8.5);mate3.rotation.z=c3Lean*.65;return Math.abs(df)};
  let c3TurnVel=0,c3Lean=0,c3TorsoYaw=0;
- const go=(tx,tz,sp)=>{const dx=tx-mp.x,dz=tz-mp.z,d=Math.hypot(dx,dz);let al=1;if(d>.25){let e=Math.atan2(dx,dz)-mate3.rotation.y;e=Math.atan2(Math.sin(e),Math.cos(e));al=Math.max(.1,Math.cos(Math.min(Math.abs(e),1.5)))}const tv=(d<.15?0:d*3.8)*al;c3V+=(tv-c3V)*Math.min(1,dt*(tv>c3V?8.5:9.5));went=true;const s=Math.min(c3V*al*dt,d);if(d>.001&&s>0){mp.x+=dx/d*s;mp.z+=dz/d*s;if(d>.25)face(Math.atan2(dx,dz),dt*12)}moving=c3V>.4;return d};
+ const go=(tx,tz,sp)=>{const dx=tx-mp.x,dz=tz-mp.z,d=Math.hypot(dx,dz);let al=1;if(d>.25){let e=Math.atan2(dx,dz)-mate3.rotation.y;e=Math.atan2(Math.sin(e),Math.cos(e));al=Math.max(.1,Math.cos(Math.min(Math.abs(e),1.5)))}const tv=(d<.15?0:Math.min(sp,d*3.8))*al;c3V+=(tv-c3V)*Math.min(1,dt*(tv>c3V?8.5:9.5));went=true;const s=Math.min(c3V*al*dt,d);if(d>.001&&s>0){mp.x+=dx/d*s;mp.z+=dz/d*s;if(d>.25)face(Math.atan2(dx,dz),dt*12)}moving=c3V>.4;return d};
  if(c3Has&&c3k<0&&(cur==='kick'||cur==='juggle'||kShot||busy)){c3Has=false;c3cd=1.2}
  if(goalT>0&&!oConc){st='win';c3k=-1;c3Has=false}
  else if(c3Act&&c3k<0){c3ActStep(dt);st='act'}
