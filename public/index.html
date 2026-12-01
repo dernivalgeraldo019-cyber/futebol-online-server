@@ -469,7 +469,7 @@ function setMode(k){const nf=k==='juggle'||k==='kick',pf=cur==='juggle'||cur==='
  if(!nf&&pf){rk=false;const wasK=cur==='kick';if(wasK){const ku=kWarp((clock.getElapsedTime()-kT0)*kSp)%5;kShot=ku>=1.4&&ku<3.7}fp.copy(ball.position);if(wasK){fp.y=Math.max(.24,fp.y);bv.set(kVel.x,0,kVel.z);bvy=kVel.y}else{fp.y=.24;bv.set(0,0,0);bvy=0}jb=0;inGoal=Math.abs(fp.z)>FL&&Math.abs(fp.x)<=GW;if(inGoal&&!scored){scored=true;goalT=1.2}}
  cur=k;[...bar.children].forEach(x=>x.classList.toggle('on',x.dataset.k===k))}
 Object.keys(ANIM).filter(k=>!['dance','wave','flip','jump','idle','walk','run'].includes(k)).forEach(k=>{const b=document.createElement('button');b.textContent=LABEL[k];b.dataset.k=k;
- b.act=()=>{if(onlineMode&&k==='kick'){onlineActionT=.55;onlineKickQueued=true;cur='kick';return}chase=false;shChase=false;rk=false;if(k==='kick'){cs=pendCs;pendCs=null;if(!ballFree()){cs=null;toast('Bola não está livre');return}}
+ b.act=()=>{if(onlineMode&&['kick','juggle','flip'].includes(k)){onlineActionT=k==='flip'?2.4:k==='juggle'?1.2:.55;onlineKickQueued=k==='kick';cur=k;return}chase=false;shChase=false;rk=false;if(k==='kick'){cs=pendCs;pendCs=null;if(!ballFree()){cs=null;toast('Bola não está livre');return}}
   if(k==='kick'&&cur!=='juggle'&&input().m>.12&&goalT<=0&&Math.hypot(ball.position.x-root.position.x,ball.position.z-root.position.z)<1.8){rk=true;kFast=true;setMode('kick');auto=0;return}
 if(k==='kick'&&!nearBall()){if(goalT>0)return;if(Math.hypot(ball.position.x-root.position.x,ball.position.z-root.position.z)>KICK_RUN_D){cs=null;toast('Bola longe demais');return}chase=true;chaseS=input().m>.12;chaseT=KICK_RUN_T;setMode('run');auto=0;return}if(k==='juggle'&&!nearBall()){toast('Chegue perto da bola');return}setMode(k);auto=0};
  tap(b,b.act);if(k==='idle')b.classList.add('on');bar.appendChild(b)});
@@ -1617,7 +1617,15 @@ const DR=(()=>{const V=THREE.Vector3,DS=.7,NS=6,DOWN=new V(0,-1,0),ax=new V(0,Ma
   win:t=>{const j=Math.abs(Math.sin(t*3.4)),u=1-j,w=Math.sin(t*6.8)*.15;return{py:j*.6-.05,alz:2.7+w,arz:-2.7+w,el:-.5,er:-.5,hx:-.35,hy:Math.sin(t*1.7)*.5,sx:-.12,tlx:-j*.25,trx:-j*.25,kl:.15+u*.5,kr:.15+u*.5,tlz:.12,trz:-.12}}};
  let actG={},mvP=0,mvK=0,setl=0,lnZ=0;AN.act=()=>actG;
  AN.move=()=>{const k=mvK,s=Math.sin(mvP),c=Math.cos(mvP),A=.35+.82*k,K=.7+1.35*k,ln=.04+.32*k,ar=.4+.75*k,eb=-.45-1.15*k,tl=-s*A,tr=s*A,kl=.1+K*Math.max(0,c),kr=.1+K*Math.max(0,-c);
-  return{py:-.5*(1-Math.cos(A*Math.abs(s)))+(.05+.09*k)*Math.abs(c)*.3,sx:ln,sy:s*.06,sz:lnZ,hx:-ln,hy:-s*.06,alx:s*ar,arx:-s*ar,el:eb,er:eb,tlx:tl,trx:tr,kl,kr,fl:-(tl+kl)*.7,fr:-(tr+kr)*.7}};function apply(st,t,k){const g=AN[st](t);for(const c of CH)cur[c]+=((g[c]||0)-cur[c])*k;const p=cur;
+  return{py:-.5*(1-Math.cos(A*Math.abs(s)))+(.05+.09*k)*Math.abs(c)*.3,sx:ln,sy:s*.06,sz:lnZ,hx:-ln,hy:-s*.06,alx:s*ar,arx:-s*ar,el:eb,er:eb,tlx:tl,trx:tr,kl,kr,fl:-(tl+kl)*.7,fr:-(tr+kr)*.7}};
+  // Poses complementares usadas pelos botões e pelos eventos online.
+  AN.walk=t=>{const z=AN.move();return {...z,sx:z.sx*.72,sy:z.sy*.72,alx:z.alx*.72,arx:z.arx*.72,tlx:z.tlx*.72,trx:z.trx*.72,kl:z.kl*.78,kr:z.kr*.78}};
+  AN.wave=t=>{const w=Math.sin(t*9);return{py:-.04,sx:0,sy:.18,hx:0,hy:.32,alz:.25+w*.08,arz:-2.55,el:-.65,er:-.35+w*.28,tlx:-.12,trx:-.12,kl:.12,kr:.12}};
+  AN.jump=t=>{const u=Math.sin(t*3.5),a=Math.max(0,u),k=Math.max(0,-u);return{py:a*.48-k*.18,sx:k*.3,hx:-k*.18,alx:k*.8+a*1.4,arx:k*.8-a*1.4,el:-.5,er:-.5,tlx:-k*.75-a*.18,trx:-k*.75-a*.18,kl:k*1.45+a*.3,kr:k*1.45+a*.3,fl:-.25,fr:-.25}};
+  AN.dance=t=>{const b=Math.sin(t*6),h=Math.sin(t*3);return{py:Math.abs(b)*.18-.05,sx:-h*.3,sy:b*.25,hx:b*.18,hy:-h*.35,alz:2.1+b*.45,arz:-2.1+b*.45,el:-.55,er:-.55,tlx:h>0?-.5:0,trx:h<0?-.5:0,kl:h>0?.9:.1,kr:h<0?.9:.1}};
+  AN.juggle=t=>{const c=Math.cos(t*3.6),a=Math.abs(Math.sin(t*3.6));return{py:-.08,sx:-.12,hx:.32,hy:c*.2,alz:.7+a*.18,arz:-.7-a*.18,el:-.4,er:-.4,tlx:-1.0*Math.max(0,c),trx:-1.0*Math.max(0,-c),kl:.35+.9*Math.max(0,c),kr:.35+.9*Math.max(0,-c)}};
+  AN.flip=t=>{const u=(t%2.4)/2.4,a=Math.sin(u*Math.PI),v=Math.sin(u*Math.PI*2);return{py:-.15+a*.6,sx:v*2.5,hx:-v*.3,alx:-v*1.4,arx:-v*1.4,el:-.5,er:-.5,tlx:-v*.9,trx:-v*.9,kl:1.1+a*.7,kr:1.1+a*.7,fl:-v*.7,fr:-v*.7}};
+  function apply(st,t,k){const g=AN[st](t);for(const c of CH)cur[c]+=((g[c]||0)-cur[c])*k;const p=cur;
   hips.position.y=1.92+p.py;hips.rotation.y=p.ry;spine.rotation.set(p.sx,p.sy,p.sz);head.rotation.set(p.hx,p.hy,p.hz);
   shL.rotation.set(p.alx,0,p.alz);shR.rotation.set(p.arx,0,p.arz);elL.rotation.x=p.el;elR.rotation.x=p.er;
   hpL.rotation.set(p.tlx,0,p.tlz);hpR.rotation.set(p.trx,0,p.trz);knL.rotation.x=p.kl;knR.rotation.x=p.kr;anL.rotation.x=p.fl;anR.rotation.x=p.fr}
@@ -1996,11 +2004,28 @@ function onlineRemoteModel(id){let r=onlineRemote.get(id);if(r)return r;r=root.c
 function onlineMap(x,y){return{x:y-34,z:x*(100/105)-50}}
 function onlineSample(){if(!onlineSnapshots.length)return onlineSnapshot;const renderAt=performance.now()-100;while(onlineSnapshots.length>2&&onlineSnapshots[1].at<=renderAt)onlineSnapshots.shift();const a=onlineSnapshots[0],b=onlineSnapshots[1];if(!b)return a.snapshot;const k=clamp((renderAt-a.at)/Math.max(1,b.at-a.at),0,1);return{a:a.snapshot,b:b.snapshot,k}}
 function onlinePlayer(sample,id){const current=(sample.b||sample).players?.find(p=>p.id===id);if(!current)return null;const previous=sample.a?.players?.find(p=>p.id===id);if(!previous||sample.k===undefined)return current;const q={...current};for(const key of ['x','y','vx','vy','fx','fy','stamina'])if(typeof current[key]==='number'&&typeof previous[key]==='number')q[key]=previous[key]+(current[key]-previous[key])*sample.k;return q}
+function onlineDreadsPose(dt,t,phase,speed){
+ if(curSkin!=='D')return;
+ const moving=speed>.5;
+ let pose='idle',time=t;
+ if(phase==='goal'||phase==='fullTime')pose='win';
+ else if(onlineActionT>0&&cur==='kick'){pose='kick';time=.55-onlineActionT}
+ else if(onlineCallT>0&&cur==='wave'){pose='wave';time=.65-onlineCallT}
+ else if(cur==='juggle'){pose='juggle'}
+ else if(cur==='flip'){pose='flip'}
+ else if(cur==='jump'){pose='jump'}
+ else if(cur==='dance'){pose='dance'}
+ else if(cur==='wave'){pose='wave'}
+ else if(cur==='act'){pose='move';DR.setMove(gait,.65,0);time=gait}
+ else if(moving){pose=cur==='run'?'run':'walk';DR.setMove(gait,clamp(speed/10.2,0,1),0);time=gait}
+ DR.apply(pose,time,1-Math.exp(-dt*(pose==='kick'?26:18)));
+ DR.update(dt);
+}
 function onlineStep(dt,t){
  onlineHideLineBots();
  const I=input(),runHold=!!(shield||keys[' '])&&!prot;
  const s=Math.sin(th),c=Math.cos(th),dx=c*I.x-s*I.y,dz=-s*I.x-c*I.y,l=Math.hypot(dx,dz)||1;
- if(onlineActionT>0){onlineActionT-=dt;if(onlineActionT<=0&&cur==='kick')cur='idle'}
+ if(onlineActionT>0){onlineActionT-=dt;if(onlineActionT<=0&&['kick','juggle','flip','dance','jump'].includes(cur))cur='idle'}
  if(onlineCallT>0){onlineCallT-=dt;if(onlineCallT<=0&&cur==='wave')cur='idle'}
  if(onlineSocket&&onlineSocket.readyState===WebSocket.OPEN&&onlinePlayerId&&onlineSendT<=0){onlineSeq++;onlineMessage({type:'input',seq:onlineSeq,move:prot?{x:0,y:0}:I.m>.12?{x:dz/l,y:dx/l}:{x:0,y:0},sprint:!prot&&runHold,kick:onlineKickQueued||cur==='kick'});onlineKickQueued=false;onlineSendT=1/15}else onlineSendT-=dt;
  const sample=onlineSample();if(!sample)return;const smooth=Math.min(1,dt*14),mine=onlinePlayer(sample,onlinePlayerId);
@@ -2009,7 +2034,7 @@ function onlineStep(dt,t){
  for(const[id,r]of onlineRemote)if(!seen.has(id))r.visible=false;
  const rawBall=(sample.b||sample).ball;if(rawBall){const prevBall=sample.a?.ball, bx=prevBall&&sample.k!==undefined?prevBall.x+(rawBall.x-prevBall.x)*sample.k:rawBall.x,by=prevBall&&sample.k!==undefined?prevBall.y+(rawBall.y-prevBall.y)*sample.k:rawBall.y,bvx=rawBall.vx||0,bvy2=rawBall.vy||0,q=onlineMap(bx+bvx*.04,by+bvy2*.04);if(!onlineBallTarget)onlineBallTarget=new THREE.Vector3(q.x,.24,q.z);else onlineBallTarget.set(q.x,.24,q.z);fp.copy(onlineBallTarget);bv.set(bvy2,0,bvx);ball.position.lerp(onlineBallTarget,smooth);ball.rotation.x+=bv.z*dt*.8;ball.rotation.z-=bv.x*dt*.8;blob.position.x=ball.position.x;blob.position.z=ball.position.z}
  const score=(sample.b||sample).score;if(score)scoreEl.textContent='Gols '+(score.home||0)+' × '+(score.away||0);
- playerSkinStep(t);setCam();R.render(S,cam)
+ playerSkinStep(t);onlineDreadsPose(dt,t,(sample.b||sample).phase,spd);setCam();R.render(S,cam)
 }
 document.body.classList.add('inmenu');
 document.getElementById('bOnline').onclick=()=>chooseAccountThen(openOnline);
