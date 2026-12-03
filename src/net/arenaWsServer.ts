@@ -11,6 +11,9 @@ const POSITION_LIMIT = 25;
 const MAX_SPEED = 12;
 const NETWORK_TOLERANCE = 1.5;
 const MAX_POSE_GAP_SECONDS = 2;
+const MAX_SHOT_DISTANCE = 45;
+const SHOT_ORIGIN_TOLERANCE = 5;
+const SHOT_COOLDOWN_MS = 70;
 
 interface ArenaPose {
   x: number;
@@ -33,11 +36,21 @@ interface ArenaPlayer extends ArenaPose {
   lastPoseAt: number;
   slot: number;
   reconnectTimer: NodeJS.Timeout | null;
+  lastShotSeq: number;
+  lastShotAt: number;
 }
 
 interface ArenaRoom {
   id: string;
+  inviteOnly: boolean;
   players: Map<string, ArenaPlayer>;
+}
+
+interface ArenaInvite {
+  id: string;
+  fromPlayerId: string;
+  toPlayerId: string;
+  expiresTimer: NodeJS.Timeout;
 }
 
 interface ArenaSession {
@@ -104,6 +117,7 @@ export class ArenaWsServer {
   private readonly connections = new Set<ArenaConnection>();
   private readonly sessions = new Map<string, ArenaSession>();
   private readonly rooms = new Map<string, ArenaRoom>();
+  private readonly invites = new Map<string, ArenaInvite>();
   private readonly allowedOrigins: Set<string>;
   private readonly maxRooms: number;
   private readonly ratePerSecond: number;
@@ -186,8 +200,18 @@ export class ArenaWsServer {
     }
     if (msg.type === 'findMatch') {
       this.findMatch(conn);
+    } else if (msg.type === 'listPlayers') {
+      this.sendOnlinePlayers(conn);
+    } else if (msg.type === 'invitePlayer') {
+      this.invitePlayer(conn, msg);
+    } else if (msg.type === 'acceptInvite') {
+      this.acceptInvite(conn, msg);
+    } else if (msg.type === 'declineInvite') {
+      this.declineInvite(conn, msg);
     } else if (msg.type === 'pose') {
       this.handlePose(conn, msg);
+    } else if (msg.type === 'shot') {
+      this.handleShot(conn, msg);
     } else if (msg.type === 'leaveRoom') {
       this.leaveRoom(conn);
     } else {
@@ -240,6 +264,7 @@ export class ArenaWsServer {
       }
       this.sendWelcome(conn);
       if (player && session.roomId) this.sendMatchStart(conn, this.rooms.get(session.roomId)!, player);
+      this.broadcastOnlinePlayers();
       return;
     }
 
@@ -259,6 +284,7 @@ export class ArenaWsServer {
     conn.name = name;
     session.connection = conn;
     this.sendWelcome(conn);
+    this.broadcastOnlinePlayers();
   }
 
   private sendWelcome(conn: ArenaConnection): void {
@@ -267,52 +293,160 @@ export class ArenaWsServer {
 
   private findMatch(conn: ArenaConnection): void {
     if (conn.roomId) return void conn.error('already_in_room', 'Você já está em uma sala.');
-    let room = [...this.rooms.values()].find((candidate) => candidate.players.size < ROOM_CAPACITY);
+    let room = [...this.rooms.values()].find((candidate) => !candidate.inviteOnly && candidate.players.size < ROOM_CAPACITY);
     if (!room) {
       if (this.rooms.size >= this.maxRooms) return void conn.error('server_full', 'Limite de salas atingido.');
       let id = newRoomCode();
       while (this.rooms.has(id)) id = newRoomCode();
-      room = { id, players: new Map() };
+      room = { id, inviteOnly: false, players: new Map() };
       this.rooms.set(id, room);
     }
 
     const usedSlots = new Set([...room.players.values()].map((player) => player.slot));
     let slot = 0;
     while (usedSlots.has(slot)) slot++;
+    const player = this.addPlayerToRoom(conn, room, slot);
+
+    this.sendMatchStart(conn, room, player);
+    this.broadcast(room, { type: 'playerJoined', player: this.publicPlayer(player) }, player.id);
+    this.broadcastOnlinePlayers();
+  }
+
+  private addPlayerToRoom(conn: ArenaConnection, room: ArenaRoom, slot: number): ArenaPlayer {
     const player: ArenaPlayer = {
-      id: conn.playerId,
-      name: conn.name,
-      x: -6 + slot * 4,
-      y: 0,
-      z: 0,
-      yaw: 0,
-      pitch: 0,
-      slot,
-      skin: 'default',
-      moving: false,
-      stance: 'standing',
-      seq: 0,
-      connection: conn,
-      hasPose: false,
-      lastPoseAt: Date.now(),
-      reconnectTimer: null,
+      id: conn.playerId, name: conn.name, x: -6 + slot * 4, y: 0, z: 0,
+      yaw: 0, pitch: 0, slot, skin: 'default', moving: false, stance: 'standing', seq: 0,
+      connection: conn, hasPose: false, lastPoseAt: Date.now(), reconnectTimer: null,
+      lastShotSeq: 0, lastShotAt: 0,
     };
     room.players.set(player.id, player);
     conn.roomId = room.id;
     const session = this.sessions.get(conn.token);
     if (session) session.roomId = room.id;
-
-    this.sendMatchStart(conn, room, player);
-    this.broadcast(room, { type: 'playerJoined', player: this.publicPlayer(player) }, player.id);
+    return player;
   }
 
-  private sendMatchStart(conn: ArenaConnection, room: ArenaRoom, self: ArenaPlayer): void {
+  private sendMatchStart(conn: ArenaConnection, room: ArenaRoom, self: ArenaPlayer, invited = false): void {
     conn.send({
       type: 'matchStart',
       roomId: room.id,
+      ...(invited ? { invited: true } : {}),
       self: { id: self.id, name: self.name },
       players: [...room.players.values()].filter((peer) => peer.id !== self.id).map((peer) => this.publicPlayer(peer)),
     });
+  }
+
+  private sendOnlinePlayers(conn: ArenaConnection): void {
+    const players = [...this.sessions.values()]
+      .filter((session) => session.playerId !== conn.playerId && session.connection?.active && this.isCurrentSession(session.connection))
+      .map((session) => ({ playerId: session.playerId, name: session.name, inRoom: Boolean(session.roomId), canInvite: !session.roomId }));
+    conn.send({ type: 'onlinePlayers', players });
+  }
+
+  private broadcastOnlinePlayers(): void {
+    for (const conn of this.connections) {
+      if (conn.playerId && this.isCurrentSession(conn)) this.sendOnlinePlayers(conn);
+    }
+  }
+
+  private sessionForPlayer(playerId: string): ArenaSession | undefined {
+    return [...this.sessions.values()].find((session) => session.playerId === playerId);
+  }
+
+  private invitePlayer(conn: ArenaConnection, msg: Record<string, unknown>): void {
+    if (conn.roomId) return void conn.send({ type: 'inviteError', code: 'busy', message: 'Saia da partida antes de convidar.' });
+    if (typeof msg.playerId !== 'string' || msg.playerId.length > 128 || msg.playerId === conn.playerId) {
+      return void conn.send({ type: 'inviteError', code: 'invalid_target', message: 'Jogador inválido.' });
+    }
+    const target = this.sessionForPlayer(msg.playerId);
+    const targetConn = target?.connection;
+    if (!target || !targetConn || !this.isCurrentSession(targetConn)) {
+      return void conn.send({ type: 'inviteError', code: 'offline', message: 'Esse jogador não está mais online.' });
+    }
+    if (target.roomId || targetConn.roomId) {
+      return void conn.send({ type: 'inviteError', code: 'busy', message: 'Esse jogador já está em treinamento.' });
+    }
+    if ([...this.invites.values()].some((invite) => invite.toPlayerId === target.playerId)) {
+      return void conn.send({ type: 'inviteError', code: 'invite_pending', message: 'Esse jogador já tem um convite pendente.' });
+    }
+    if ([...this.invites.values()].filter((invite) => invite.fromPlayerId === conn.playerId).length >= 3) {
+      return void conn.send({ type: 'inviteError', code: 'invite_limit', message: 'Aguarde uma resposta antes de enviar mais convites.' });
+    }
+
+    const id = newToken();
+    const expiresTimer = setTimeout(() => this.expireInvite(id), 30_000);
+    expiresTimer.unref?.();
+    this.invites.set(id, { id, fromPlayerId: conn.playerId, toPlayerId: target.playerId, expiresTimer });
+    targetConn.send({ type: 'trainingInvite', inviteId: id, fromPlayerId: conn.playerId, fromName: conn.name, expiresIn: 30_000 });
+    conn.send({ type: 'inviteSent', playerId: target.playerId, playerName: target.name });
+  }
+
+  private acceptInvite(conn: ArenaConnection, msg: Record<string, unknown>): void {
+    const invite = typeof msg.inviteId === 'string' ? this.invites.get(msg.inviteId) : undefined;
+    if (!invite || invite.toPlayerId !== conn.playerId) {
+      return void conn.send({ type: 'inviteError', code: 'invite_missing', message: 'Esse convite expirou ou não é mais válido.' });
+    }
+    if (conn.roomId) return void conn.send({ type: 'inviteError', code: 'busy', message: 'Saia da partida atual antes de aceitar.' });
+    const inviter = this.sessionForPlayer(invite.fromPlayerId);
+    const inviterConn = inviter?.connection;
+    if (!inviter || !inviterConn || !this.isCurrentSession(inviterConn) || inviter.roomId || inviterConn.roomId) {
+      this.clearInvite(invite.id);
+      conn.send({ type: 'inviteError', code: 'inviter_unavailable', message: 'Quem convidou não está mais disponível.' });
+      inviterConn?.send({ type: 'inviteExpired', playerName: conn.name });
+      return;
+    }
+    if (this.rooms.size >= this.maxRooms) {
+      this.clearInvite(invite.id);
+      conn.send({ type: 'inviteError', code: 'server_full', message: 'O servidor está cheio no momento.' });
+      inviterConn.send({ type: 'inviteError', code: 'server_full', message: 'O servidor está cheio no momento.' });
+      return;
+    }
+
+    this.clearInvite(invite.id);
+    let id = newRoomCode();
+    while (this.rooms.has(id)) id = newRoomCode();
+    const room: ArenaRoom = { id, inviteOnly: true, players: new Map() };
+    this.rooms.set(id, room);
+    const inviterPlayer = this.addPlayerToRoom(inviterConn, room, 0);
+    const invitedPlayer = this.addPlayerToRoom(conn, room, 1);
+    this.sendMatchStart(inviterConn, room, inviterPlayer, true);
+    this.sendMatchStart(conn, room, invitedPlayer, true);
+    this.broadcastOnlinePlayers();
+  }
+
+  private declineInvite(conn: ArenaConnection, msg: Record<string, unknown>): void {
+    const invite = typeof msg.inviteId === 'string' ? this.invites.get(msg.inviteId) : undefined;
+    if (!invite || invite.toPlayerId !== conn.playerId) {
+      return void conn.send({ type: 'inviteError', code: 'invite_missing', message: 'Esse convite expirou ou não é mais válido.' });
+    }
+    this.clearInvite(invite.id);
+    const inviter = this.sessionForPlayer(invite.fromPlayerId)?.connection;
+    inviter?.send({ type: 'inviteDeclined', playerName: conn.name });
+    conn.send({ type: 'inviteDeclinedSent' });
+  }
+
+  private clearInvite(id: string): void {
+    const invite = this.invites.get(id);
+    if (!invite) return;
+    clearTimeout(invite.expiresTimer);
+    this.invites.delete(id);
+  }
+
+  private expireInvite(id: string): void {
+    const invite = this.invites.get(id);
+    if (!invite) return;
+    this.invites.delete(id);
+    this.sessionForPlayer(invite.fromPlayerId)?.connection?.send({ type: 'inviteExpired' });
+    this.sessionForPlayer(invite.toPlayerId)?.connection?.send({ type: 'inviteExpired' });
+  }
+
+  private cancelInvitesFor(playerId: string): void {
+    for (const invite of [...this.invites.values()]) {
+      if (invite.fromPlayerId !== playerId && invite.toPlayerId !== playerId) continue;
+      this.clearInvite(invite.id);
+      const otherId = invite.fromPlayerId === playerId ? invite.toPlayerId : invite.fromPlayerId;
+      this.sessionForPlayer(otherId)?.connection?.send({ type: 'inviteExpired' });
+    }
   }
 
   private handlePose(conn: ArenaConnection, msg: Record<string, unknown>): void {
@@ -355,6 +489,50 @@ export class ArenaWsServer {
     this.broadcast(room, { type: 'pose', player: this.publicPlayer(player) }, player.id);
   }
 
+  private handleShot(conn: ArenaConnection, msg: Record<string, unknown>): void {
+    const room = conn.roomId ? this.rooms.get(conn.roomId) : undefined;
+    const player = room?.players.get(conn.playerId);
+    if (!room || !player || player.connection !== conn) {
+      conn.error('not_in_room', 'Entre em uma sala antes de enviar efeitos de disparo.');
+      return;
+    }
+    if (!isValidShot(msg)) {
+      conn.error('shot_invalid', 'Dados do disparo inválidos ou fora dos limites.');
+      return;
+    }
+    if (msg.seq <= player.lastShotSeq) {
+      conn.error('sequence_stale', 'A sequência do disparo deve ser crescente.');
+      return;
+    }
+    const now = Date.now();
+    if (now - player.lastShotAt < SHOT_COOLDOWN_MS) {
+      conn.error('rate_limited', 'Disparos rápidos demais.');
+      return;
+    }
+    if (player.hasPose && Math.hypot(msg.muzzle.x - player.x, msg.muzzle.z - player.z) > SHOT_ORIGIN_TOLERANCE) {
+      conn.error('shot_invalid', 'A origem do disparo não corresponde à posição do jogador.');
+      return;
+    }
+    const points = [...msg.ends, ...msg.impacts];
+    if (points.some((point) => distance3D(msg.muzzle, point) > MAX_SHOT_DISTANCE)) {
+      conn.error('shot_invalid', 'O disparo excede o alcance visual permitido.');
+      return;
+    }
+
+    player.lastShotSeq = msg.seq;
+    player.lastShotAt = now;
+    this.broadcast(room, {
+      type: 'shot',
+      playerId: player.id,
+      name: player.name,
+      seq: msg.seq,
+      slot: msg.slot,
+      muzzle: msg.muzzle,
+      ends: msg.ends,
+      impacts: msg.impacts,
+    }, player.id);
+  }
+
   private leaveRoom(conn: ArenaConnection): void {
     if (!conn.roomId) return;
     const room = this.rooms.get(conn.roomId);
@@ -364,6 +542,7 @@ export class ArenaWsServer {
     if (session) session.roomId = null;
     conn.roomId = null;
     conn.send({ type: 'left' });
+    this.broadcastOnlinePlayers();
   }
 
   private removePlayer(room: ArenaRoom, player: ArenaPlayer): void {
@@ -373,12 +552,14 @@ export class ArenaWsServer {
     const session = [...this.sessions.values()].find((candidate) => candidate.playerId === player.id);
     if (session) session.roomId = null;
     if (room.players.size === 0) this.rooms.delete(room.id);
+    this.broadcastOnlinePlayers();
   }
 
   private onClose(conn: ArenaConnection): void {
     this.connections.delete(conn);
     const session = this.sessions.get(conn.token);
     if (!session || session.connection !== conn) return;
+    this.cancelInvitesFor(session.playerId);
     session.connection = null;
     session.expiresAt = Date.now() + this.reconnectGraceMs;
     session.expiryTimer = setTimeout(() => this.expireSession(session), this.reconnectGraceMs);
@@ -389,6 +570,7 @@ export class ArenaWsServer {
       player.connection = null;
       player.reconnectTimer = session.expiryTimer;
     }
+    this.broadcastOnlinePlayers();
   }
 
   private expireSession(session: ArenaSession): void {
@@ -397,7 +579,9 @@ export class ArenaWsServer {
     const room = session.roomId ? this.rooms.get(session.roomId) : undefined;
     const player = room?.players.get(session.playerId);
     if (room && player && !player.connection) this.removePlayer(room, player);
+    this.cancelInvitesFor(session.playerId);
     this.sessions.delete(session.token);
+    this.broadcastOnlinePlayers();
   }
 
   private playerFor(session: ArenaSession): ArenaPlayer | undefined {
@@ -436,6 +620,8 @@ export class ArenaWsServer {
 
   close(): void {
     this.server.removeListener('upgrade', this.upgradeListener);
+    for (const invite of this.invites.values()) clearTimeout(invite.expiresTimer);
+    this.invites.clear();
     for (const session of this.sessions.values()) {
       if (session.expiryTimer) clearTimeout(session.expiryTimer);
     }
@@ -454,6 +640,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
+}
+
+interface Point3D { x: number; y: number; z: number }
+
+function isPoint3D(value: unknown): value is Point3D {
+  return isRecord(value) && isFiniteNumber(value.x) && Math.abs(value.x) <= 80 &&
+    isFiniteNumber(value.y) && value.y >= -5 && value.y <= 40 &&
+    isFiniteNumber(value.z) && Math.abs(value.z) <= 80;
+}
+
+function distance3D(a: Point3D, b: Point3D): number {
+  return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+function isValidShot(msg: Record<string, unknown>): msg is Record<string, unknown> & {
+  seq: number; slot: number; muzzle: Point3D; ends: Point3D[]; impacts: Point3D[];
+} {
+  return isFiniteNumber(msg.seq) && Number.isSafeInteger(msg.seq) && msg.seq > 0 &&
+    Number.isInteger(msg.slot) && (msg.slot as number) >= 0 && (msg.slot as number) < 8 && msg.slot !== 2 &&
+    isPoint3D(msg.muzzle) && Array.isArray(msg.ends) && msg.ends.length >= 1 && msg.ends.length <= 9 && msg.ends.every(isPoint3D) &&
+    Array.isArray(msg.impacts) && msg.impacts.length <= 9 && msg.impacts.every(isPoint3D);
 }
 
 function isValidPose(msg: Record<string, unknown>): msg is Record<string, unknown> & ArenaPose {

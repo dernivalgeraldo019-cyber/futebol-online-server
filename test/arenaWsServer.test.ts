@@ -115,6 +115,56 @@ describe('/ws/arena', () => {
     expect((await first.client.next('playerLeft')).playerId).toBe(second.welcome.playerId);
   });
 
+  it('retransmite disparo, muzzle flash e impactos apenas depois de validar os dados', async () => {
+    await start();
+    const first = await joinArena('Observador');
+    const second = await joinArena('Atirador');
+    await first.client.next('playerJoined');
+    const shot = {
+      type: 'shot', seq: 1, slot: 1,
+      muzzle: { x: -2, y: 1.35, z: 0 },
+      ends: [{ x: 18, y: 1.2, z: 0 }],
+      impacts: [{ x: 6, y: 1.2, z: 0 }],
+    };
+    second.client.send(shot);
+    expect(await first.client.next('shot')).toMatchObject({
+      type: 'shot', playerId: second.welcome.playerId, name: 'Atirador', seq: 1, slot: 1,
+      muzzle: shot.muzzle, ends: shot.ends, impacts: shot.impacts,
+    });
+
+    second.client.send(shot);
+    expect((await second.client.next('error')).code).toBe('sequence_stale');
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    second.client.send({ ...shot, seq: 2, ends: [{ x: 70, y: 1, z: 0 }] });
+    expect((await second.client.next('error')).code).toBe('shot_invalid');
+  });
+
+  it('lista jogadores conectados e inicia uma sala privada quando o convite é aceito', async () => {
+    await start();
+    const inviter = await connect('Convidador');
+    await inviter.client.next('onlinePlayers');
+    const invitee = await connect('Convidado');
+    const roster = await inviter.client.next('onlinePlayers');
+    expect(roster.players).toContainEqual({
+      playerId: invitee.welcome.playerId, name: 'Convidado', inRoom: false, canInvite: true,
+    });
+
+    inviter.client.send({ type: 'invitePlayer', playerId: invitee.welcome.playerId });
+    const sent = await inviter.client.next('inviteSent');
+    expect(sent.playerName).toBe('Convidado');
+    const incoming = await invitee.client.next('trainingInvite');
+    expect(incoming.fromName).toBe('Convidador');
+    invitee.client.send({ type: 'acceptInvite', inviteId: incoming.inviteId });
+    const [inviterMatch, inviteeMatch] = await Promise.all([
+      inviter.client.next('matchStart'), invitee.client.next('matchStart'),
+    ]);
+    expect(inviterMatch).toMatchObject({ invited: true, players: [{ id: invitee.welcome.playerId, name: 'Convidado' }] });
+    expect(inviteeMatch).toMatchObject({ roomId: inviterMatch.roomId, invited: true, players: [{ id: inviter.welcome.playerId, name: 'Convidador' }] });
+
+    const publicPlayer = await joinArena('Fila pública');
+    expect(publicPlayer.match.roomId).not.toBe(inviterMatch.roomId);
+  });
+
   it('reconecta pelo token e envia matchStart com os peers da sala', async () => {
     await start();
     const first = await joinArena('Um');
