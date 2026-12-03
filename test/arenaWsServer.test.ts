@@ -120,6 +120,8 @@ describe('/ws/arena', () => {
     const first = await joinArena('Observador');
     const second = await joinArena('Atirador');
     await first.client.next('playerJoined');
+    second.client.send({ type: 'pose', seq: 1, x: -2, y: 0, z: 0, yaw: 0, pitch: 0, slot: 1, skin: 'default', moving: false, stance: 'stand' });
+    await first.client.next('pose');
     const shot = {
       type: 'shot', seq: 1, slot: 1,
       muzzle: { x: -2, y: 1.35, z: 0 },
@@ -134,9 +136,86 @@ describe('/ws/arena', () => {
 
     second.client.send(shot);
     expect((await second.client.next('error')).code).toBe('sequence_stale');
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await new Promise((resolve) => setTimeout(resolve, 260));
     second.client.send({ ...shot, seq: 2, ends: [{ x: 70, y: 1, z: 0 }] });
     expect((await second.client.next('error')).code).toBe('shot_invalid');
+  });
+
+  it('calcula dano pela trajetória, ignora tiros que erram e respeita arma equipada', async () => {
+    await start();
+    const shooter = await joinArena('Atirador');
+    const target = await joinArena('Alvo');
+    await shooter.client.next('playerJoined');
+    shooter.client.send({ type: 'pose', seq: 1, x: -6, y: 0, z: 3, yaw: 0, pitch: 0, slot: 1, skin: 'default', moving: false, stance: 'stand' });
+    target.client.send({ type: 'pose', seq: 1, x: -2, y: 0, z: 3, yaw: 0, pitch: 0, slot: 1, skin: 'default', moving: false, stance: 'stand' });
+    await target.client.next('pose');
+    await shooter.client.next('pose');
+
+    const shot = { type: 'shot', seq: 1, slot: 1, muzzle: { x: -5.7, y: 1.2, z: 3 }, ends: [{ x: 4, y: 1.2, z: 3 }], impacts: [] };
+    shooter.client.send(shot);
+    const damage = await target.client.next('playerDamaged');
+    expect(damage).toMatchObject({ attackerId: shooter.welcome.playerId, victimId: target.welcome.playerId, damage: 18, health: 82, head: false, eliminated: false });
+    expect(await shooter.client.next('playerDamaged')).toMatchObject({ victimId: target.welcome.playerId, health: 82 });
+
+    await new Promise((resolve) => setTimeout(resolve, 260));
+    shooter.client.send({ ...shot, seq: 2, ends: [{ x: 4, y: 1.2, z: 5 }] });
+    await target.client.next('shot');
+    await expect(target.client.next('playerDamaged', 120)).rejects.toThrow();
+
+    shooter.client.send({ ...shot, seq: 3, slot: 0 });
+    expect((await shooter.client.next('error')).code).toBe('shot_invalid');
+  });
+
+  it('bloqueia dano através de caixas sólidas da arena', async () => {
+    await start();
+    const shooter = await joinArena('Atirador');
+    const target = await joinArena('Alvo');
+    await shooter.client.next('playerJoined');
+    shooter.client.send({ type: 'pose', seq: 1, x: -6, y: 0, z: 2, yaw: 0, pitch: 0, slot: 1, skin: 'default', moving: false, stance: 'stand' });
+    target.client.send({ type: 'pose', seq: 1, x: 10, y: 0, z: 2, yaw: 0, pitch: 0, slot: 1, skin: 'default', moving: false, stance: 'stand' });
+    await target.client.next('pose');
+    await shooter.client.next('pose');
+    shooter.client.send({ type: 'shot', seq: 1, slot: 1, muzzle: { x: -5.7, y: 1.2, z: 2 }, ends: [{ x: 15, y: 1.2, z: 2 }], impacts: [] });
+    await target.client.next('shot');
+    await expect(target.client.next('playerDamaged', 120)).rejects.toThrow();
+  });
+
+  it('não aplica dano a jogadores de outra sala privada', async () => {
+    await start();
+    const inviter = await connect('Privado A');
+    const invitee = await connect('Privado B');
+    inviter.client.send({ type: 'invitePlayer', playerId: invitee.welcome.playerId });
+    const invitation = await invitee.client.next('trainingInvite');
+    invitee.client.send({ type: 'acceptInvite', inviteId: invitation.inviteId });
+    const [privateMatchA, privateMatchB] = await Promise.all([inviter.client.next('matchStart'), invitee.client.next('matchStart')]);
+    expect(privateMatchA.roomId).toBe(privateMatchB.roomId);
+
+    const shooter = await joinArena('Público');
+    expect(shooter.match.roomId).not.toBe(privateMatchA.roomId);
+    shooter.client.send({ type: 'pose', seq: 1, x: -6, y: 0, z: 3, yaw: 0, pitch: 0, slot: 1, skin: 'default', moving: false, stance: 'stand' });
+    invitee.client.send({ type: 'pose', seq: 1, x: -2, y: 0, z: 3, yaw: 0, pitch: 0, slot: 1, skin: 'default', moving: false, stance: 'stand' });
+    await inviter.client.next('pose');
+    shooter.client.send({ type: 'shot', seq: 1, slot: 1, muzzle: { x: -5.7, y: 1.2, z: 3 }, ends: [{ x: 4, y: 1.2, z: 3 }], impacts: [] });
+    await expect(invitee.client.next('playerDamaged', 120)).rejects.toThrow();
+  });
+
+  it('elimina com headshot de sniper, bloqueia disparo enquanto morto e reaparece com vida cheia', async () => {
+    await start();
+    const shooter = await joinArena('Atirador');
+    const target = await joinArena('Alvo');
+    await shooter.client.next('playerJoined');
+    shooter.client.send({ type: 'pose', seq: 1, x: -6, y: 0, z: 3, yaw: 0, pitch: 0, slot: 4, skin: 'default', moving: false, stance: 'stand' });
+    target.client.send({ type: 'pose', seq: 1, x: -2, y: 0, z: 3, yaw: 0, pitch: 0, slot: 7, skin: 'default', moving: false, stance: 'stand' });
+    await target.client.next('pose');
+    await shooter.client.next('pose');
+    shooter.client.send({ type: 'shot', seq: 1, slot: 4, muzzle: { x: -5.7, y: 1.7, z: 3 }, ends: [{ x: 4, y: 1.7, z: 3 }], impacts: [] });
+    expect(await target.client.next('playerDamaged')).toMatchObject({ damage: 100, health: 0, head: true, eliminated: true });
+    expect(await shooter.client.next('playerDamaged')).toMatchObject({ victimId: target.welcome.playerId, health: 0, eliminated: true });
+
+    target.client.send({ type: 'shot', seq: 1, slot: 1, muzzle: { x: -1.7, y: 1.2, z: 3 }, ends: [{ x: 5, y: 1.2, z: 3 }], impacts: [] });
+    expect((await target.client.next('error')).code).toBe('player_eliminated');
+    const respawn = await target.client.next('playerRespawn', 3_500);
+    expect(respawn.player).toMatchObject({ id: target.welcome.playerId, health: 100, alive: true, x: -2, y: 0, z: 0, slot: 7 });
   });
 
   it('lista jogadores conectados e inicia uma sala privada quando o convite é aceito', async () => {
@@ -177,7 +256,7 @@ describe('/ws/arena', () => {
     const match = await reconnected.client.next('matchStart');
     expect(reconnected.welcome.inRoom).toBe(true);
     expect(match.roomId).toBe(first.match.roomId);
-    expect(match.self).toEqual({ id: first.welcome.playerId, name: 'Um de volta' });
+    expect(match.self).toEqual({ id: first.welcome.playerId, name: 'Um de volta', health: 100, alive: true });
     expect(match.players.map((player: any) => player.id)).toContain(second.welcome.playerId);
   });
 

@@ -13,7 +13,18 @@ const NETWORK_TOLERANCE = 1.5;
 const MAX_POSE_GAP_SECONDS = 2;
 const MAX_SHOT_DISTANCE = 45;
 const SHOT_ORIGIN_TOLERANCE = 5;
-const SHOT_COOLDOWN_MS = 70;
+const PLAYER_MAX_HEALTH = 100;
+const PLAYER_RADIUS = 0.42;
+const RESPAWN_DELAY_MS = 2_500;
+const POSE_FRESH_MS = 1_500;
+const SHOT_COOLDOWN_MS = [520, 240, 0, 750, 1_050, 0, 145, 620];
+const SHOT_DAMAGE = [24, 18, 0, 12, 90, 0, 15, 30];
+const HEAD_MULTIPLIER = 1.5;
+const TRAINING_CRATES = [
+  [-5, -4, 2.2, 1.6, 2], [5, -8, 3, 1.3, 2], [-8, -10, 4, 2.4, 2],
+  [8, 2, 2.2, 1.6, 2], [-6, 7, 3, 0.8, 2], [5, 9, 3, 1.3, 2],
+  [12, -8, 2.7, 2, 2], [-11, 0, 2.2, 1.6, 2], [-1.2, -11, 2, 0.67, 2],
+] as const;
 
 interface ArenaPose {
   x: number;
@@ -31,6 +42,7 @@ interface ArenaPose {
 interface ArenaPlayer extends ArenaPose {
   id: string;
   name: string;
+  seat: number;
   connection: ArenaConnection | null;
   hasPose: boolean;
   lastPoseAt: number;
@@ -38,6 +50,9 @@ interface ArenaPlayer extends ArenaPose {
   reconnectTimer: NodeJS.Timeout | null;
   lastShotSeq: number;
   lastShotAt: number;
+  health: number;
+  alive: boolean;
+  respawnTimer: NodeJS.Timeout | null;
 }
 
 interface ArenaRoom {
@@ -302,7 +317,7 @@ export class ArenaWsServer {
       this.rooms.set(id, room);
     }
 
-    const usedSlots = new Set([...room.players.values()].map((player) => player.slot));
+    const usedSlots = new Set([...room.players.values()].map((player) => player.seat));
     let slot = 0;
     while (usedSlots.has(slot)) slot++;
     const player = this.addPlayerToRoom(conn, room, slot);
@@ -314,10 +329,11 @@ export class ArenaWsServer {
 
   private addPlayerToRoom(conn: ArenaConnection, room: ArenaRoom, slot: number): ArenaPlayer {
     const player: ArenaPlayer = {
-      id: conn.playerId, name: conn.name, x: -6 + slot * 4, y: 0, z: 0,
-      yaw: 0, pitch: 0, slot, skin: 'default', moving: false, stance: 'standing', seq: 0,
+      id: conn.playerId, name: conn.name, seat: slot, x: -6 + slot * 4, y: 0, z: 0,
+      yaw: 0, pitch: 0, slot: 2, skin: 'default', moving: false, stance: 'standing', seq: 0,
       connection: conn, hasPose: false, lastPoseAt: Date.now(), reconnectTimer: null,
       lastShotSeq: 0, lastShotAt: 0,
+      health: PLAYER_MAX_HEALTH, alive: true, respawnTimer: null,
     };
     room.players.set(player.id, player);
     conn.roomId = room.id;
@@ -331,7 +347,7 @@ export class ArenaWsServer {
       type: 'matchStart',
       roomId: room.id,
       ...(invited ? { invited: true } : {}),
-      self: { id: self.id, name: self.name },
+      self: { id: self.id, name: self.name, health: self.health, alive: self.alive },
       players: [...room.players.values()].filter((peer) => peer.id !== self.id).map((peer) => this.publicPlayer(peer)),
     });
   }
@@ -456,6 +472,7 @@ export class ArenaWsServer {
       conn.error('not_in_room', 'Entre em uma sala antes de enviar pose.');
       return;
     }
+    if (!player.alive) return;
     if (!isValidPose(msg) || msg.x < -POSITION_LIMIT || msg.x > POSITION_LIMIT || msg.z < -POSITION_LIMIT || msg.z > POSITION_LIMIT || msg.y < 0 || msg.y > 3.2) {
       conn.error('pose_invalid', 'Pose inválida ou fora dos limites.');
       return;
@@ -496,6 +513,10 @@ export class ArenaWsServer {
       conn.error('not_in_room', 'Entre em uma sala antes de enviar efeitos de disparo.');
       return;
     }
+    if (!player.alive) {
+      conn.error('player_eliminated', 'Aguarde o respawn para voltar a atirar.');
+      return;
+    }
     if (!isValidShot(msg)) {
       conn.error('shot_invalid', 'Dados do disparo inválidos ou fora dos limites.');
       return;
@@ -505,7 +526,15 @@ export class ArenaWsServer {
       return;
     }
     const now = Date.now();
-    if (now - player.lastShotAt < SHOT_COOLDOWN_MS) {
+    if (player.slot !== msg.slot) {
+      conn.error('shot_invalid', 'A arma do disparo não corresponde à arma equipada.');
+      return;
+    }
+    if (player.hasPose && now - player.lastPoseAt > POSE_FRESH_MS) {
+      conn.error('shot_invalid', 'A posição do atirador está desatualizada.');
+      return;
+    }
+    if (now - player.lastShotAt < (SHOT_COOLDOWN_MS[msg.slot] ?? 520)) {
       conn.error('rate_limited', 'Disparos rápidos demais.');
       return;
     }
@@ -531,6 +560,61 @@ export class ArenaWsServer {
       ends: msg.ends,
       impacts: msg.impacts,
     }, player.id);
+    this.resolveDamage(room, player, msg);
+  }
+
+  private resolveDamage(
+    room: ArenaRoom,
+    shooter: ArenaPlayer,
+    shot: Record<string, unknown> & { slot: number; muzzle: Point3D; ends: Point3D[] },
+  ): void {
+    const damageByTarget = new Map<string, { damage: number; head: boolean }>();
+    for (const end of shot.ends) {
+      let closest: { player: ArenaPlayer; t: number; head: boolean } | undefined;
+      for (const target of room.players.values()) {
+        if (target.id === shooter.id || !target.alive || !target.hasPose || Date.now() - target.lastPoseAt > POSE_FRESH_MS) continue;
+        const intersection = segmentPlayerHit(shot.muzzle, end, target);
+        if (!intersection || (closest && intersection.t >= closest.t) || isOccluded(shot.muzzle, end, intersection.t)) continue;
+        closest = { player: target, ...intersection };
+      }
+      if (!closest) continue;
+      const targetDamage = damageByTarget.get(closest.player.id) ?? { damage: 0, head: false };
+      targetDamage.damage += Math.round(SHOT_DAMAGE[shot.slot] * (closest.head ? HEAD_MULTIPLIER : 1));
+      targetDamage.head ||= closest.head;
+      damageByTarget.set(closest.player.id, targetDamage);
+    }
+
+    for (const [targetId, result] of damageByTarget) {
+      const target = room.players.get(targetId);
+      if (!target?.alive) continue;
+      const damage = Math.min(target.health, result.damage);
+      target.health = Math.max(0, target.health - result.damage);
+      target.alive = target.health > 0;
+      const eliminated = !target.alive;
+      this.broadcast(room, {
+        type: 'playerDamaged', attackerId: shooter.id, victimId: target.id,
+        damage, health: target.health, head: result.head, eliminated,
+      });
+      if (eliminated) this.scheduleRespawn(room, target);
+    }
+  }
+
+  private scheduleRespawn(room: ArenaRoom, player: ArenaPlayer): void {
+    if (player.respawnTimer) clearTimeout(player.respawnTimer);
+    player.respawnTimer = setTimeout(() => {
+      player.respawnTimer = null;
+      if (room.players.get(player.id) !== player || player.alive) return;
+      player.health = PLAYER_MAX_HEALTH;
+      player.alive = true;
+      player.x = -6 + player.seat * 4;
+      player.y = 0;
+      player.z = 0;
+      player.hasPose = false;
+      player.moving = false;
+      player.stance = 'standing';
+      this.broadcast(room, { type: 'playerRespawn', player: this.publicPlayer(player) });
+    }, RESPAWN_DELAY_MS);
+    player.respawnTimer.unref?.();
   }
 
   private leaveRoom(conn: ArenaConnection): void {
@@ -547,6 +631,7 @@ export class ArenaWsServer {
 
   private removePlayer(room: ArenaRoom, player: ArenaPlayer): void {
     if (player.reconnectTimer) clearTimeout(player.reconnectTimer);
+    if (player.respawnTimer) clearTimeout(player.respawnTimer);
     room.players.delete(player.id);
     this.broadcast(room, { type: 'playerLeft', playerId: player.id });
     const session = [...this.sessions.values()].find((candidate) => candidate.playerId === player.id);
@@ -609,6 +694,8 @@ export class ArenaWsServer {
       moving: player.moving,
       stance: player.stance,
       seq: player.seq,
+      health: player.health,
+      alive: player.alive,
     };
   }
 
@@ -628,6 +715,7 @@ export class ArenaWsServer {
     for (const room of this.rooms.values()) {
       for (const player of room.players.values()) {
         if (player.reconnectTimer) clearTimeout(player.reconnectTimer);
+        if (player.respawnTimer) clearTimeout(player.respawnTimer);
       }
     }
     this.wss.close();
@@ -654,11 +742,74 @@ function distance3D(a: Point3D, b: Point3D): number {
   return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
+function segmentPlayerHit(start: Point3D, end: Point3D, player: ArenaPlayer): { t: number; head: boolean } | undefined {
+  const dx = end.x - start.x;
+  const dz = end.z - start.z;
+  const a = dx * dx + dz * dz;
+  if (a < 1e-8) return undefined;
+  const ox = start.x - player.x;
+  const oz = start.z - player.z;
+  const b = 2 * (ox * dx + oz * dz);
+  const c = ox * ox + oz * oz - PLAYER_RADIUS * PLAYER_RADIUS;
+  const discriminant = b * b - 4 * a * c;
+  if (discriminant < 0) return undefined;
+  const root = Math.sqrt(discriminant);
+  let low = Math.max(0, (-b - root) / (2 * a));
+  let high = Math.min(1, (-b + root) / (2 * a));
+  if (low > high) return undefined;
+
+  const crouched = player.stance === 'crouch' || player.stance === 'crouchWalk';
+  const height = player.stance === 'prone' ? 0.82 : crouched ? 1.35 : 1.92;
+  const dy = end.y - start.y;
+  if (Math.abs(dy) < 1e-8) {
+    if (start.y < player.y + 0.08 || start.y > player.y + height) return undefined;
+  } else {
+    const y0 = (player.y + 0.08 - start.y) / dy;
+    const y1 = (player.y + height - start.y) / dy;
+    low = Math.max(low, Math.min(y0, y1));
+    high = Math.min(high, Math.max(y0, y1));
+    if (low > high || high < 0 || low > 1) return undefined;
+    low = Math.max(0, low);
+  }
+  const hitY = start.y + dy * low;
+  const headThreshold = player.y + (player.stance === 'prone' ? 0.62 : crouched ? 1.08 : 1.52);
+  return { t: low, head: hitY >= headThreshold };
+}
+
+function isOccluded(start: Point3D, end: Point3D, targetT: number): boolean {
+  const blockers: Array<[number, number, number, number, number, number]> = [
+    [-20, 1.9, 0, 0.5, 3.8, 40], [20, 1.9, 0, 0.5, 3.8, 40],
+    [0, 1.9, -20, 40, 3.8, 0.5], [0, 1.9, 20, 40, 3.8, 0.5],
+    ...TRAINING_CRATES.map(([x, z, w, h, d]) => [x, h / 2, z, w, h, d] as [number, number, number, number, number, number]),
+  ];
+  const delta = [end.x - start.x, end.y - start.y, end.z - start.z];
+  const origin = [start.x, start.y, start.z];
+  for (const [x, y, z, w, h, d] of blockers) {
+    const center = [x, y, z], half = [w / 2, h / 2, d / 2];
+    let entry = 0, exit = targetT, intersects = true;
+    for (let axis = 0; axis < 3; axis++) {
+      const min = center[axis] - half[axis], max = center[axis] + half[axis];
+      if (Math.abs(delta[axis]) < 1e-8) {
+        if (origin[axis] < min || origin[axis] > max) { intersects = false; break; }
+        continue;
+      }
+      let near = (min - origin[axis]) / delta[axis];
+      let far = (max - origin[axis]) / delta[axis];
+      if (near > far) [near, far] = [far, near];
+      entry = Math.max(entry, near);
+      exit = Math.min(exit, far);
+      if (entry > exit) { intersects = false; break; }
+    }
+    if (intersects && exit >= 0 && entry < targetT - 1e-5) return true;
+  }
+  return false;
+}
+
 function isValidShot(msg: Record<string, unknown>): msg is Record<string, unknown> & {
   seq: number; slot: number; muzzle: Point3D; ends: Point3D[]; impacts: Point3D[];
 } {
   return isFiniteNumber(msg.seq) && Number.isSafeInteger(msg.seq) && msg.seq > 0 &&
-    Number.isInteger(msg.slot) && (msg.slot as number) >= 0 && (msg.slot as number) < 8 && msg.slot !== 2 &&
+    Number.isInteger(msg.slot) && (msg.slot as number) >= 0 && (msg.slot as number) < 8 && msg.slot !== 2 && msg.slot !== 5 &&
     isPoint3D(msg.muzzle) && Array.isArray(msg.ends) && msg.ends.length >= 1 && msg.ends.length <= 9 && msg.ends.every(isPoint3D) &&
     Array.isArray(msg.impacts) && msg.impacts.length <= 9 && msg.impacts.every(isPoint3D);
 }
@@ -668,7 +819,7 @@ function isValidPose(msg: Record<string, unknown>): msg is Record<string, unknow
     isFiniteNumber(msg.x) && isFiniteNumber(msg.y) && isFiniteNumber(msg.z) &&
     isFiniteNumber(msg.yaw) && Math.abs(msg.yaw) <= 36_000 &&
     isFiniteNumber(msg.pitch) && msg.pitch >= -90 && msg.pitch <= 90 &&
-    Number.isInteger(msg.slot) && (msg.slot as number) >= 0 && (msg.slot as number) < ROOM_CAPACITY &&
+    Number.isInteger(msg.slot) && (msg.slot as number) >= 0 && (msg.slot as number) < 8 && msg.slot !== 5 &&
     typeof msg.skin === 'string' && msg.skin.length > 0 && msg.skin.length <= 32 &&
     typeof msg.moving === 'boolean' &&
     typeof msg.stance === 'string' && msg.stance.length > 0 && msg.stance.length <= 24;
