@@ -1,4 +1,5 @@
-import type { Server as HttpServer } from 'node:http';
+import type { Server as HttpServer, IncomingMessage } from 'node:http';
+import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { config } from '../config.js';
 import { SNAPSHOT_HZ, TICK_HZ } from '../game/constants.js';
@@ -63,8 +64,9 @@ export class GameServer {
   private readonly connections = new Map<WebSocket, Connection>();
   private readonly sessions = new Map<string, Session>();
   private readonly heartbeat: NodeJS.Timeout;
+  private readonly upgradeListener: (req: IncomingMessage, socket: Duplex, head: Buffer) => void;
 
-  constructor(server: HttpServer) {
+  constructor(private readonly server: HttpServer) {
     this.rooms = new RoomManager(
       {
         name: 'Futebol Online',
@@ -77,11 +79,22 @@ export class GameServer {
     );
 
     this.wss = new WebSocketServer({
-      server,
-      path: '/ws',
+      noServer: true,
       maxPayload: 8 * 1024,
       perMessageDeflate: false,
     });
+
+    this.upgradeListener = (req, socket, head) => {
+      let pathname: string;
+      try {
+        pathname = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`).pathname;
+      } catch {
+        return;
+      }
+      if (pathname !== '/ws') return;
+      this.wss.handleUpgrade(req, socket, head, (ws) => this.wss.emit('connection', ws, req));
+    };
+    this.server.on('upgrade', this.upgradeListener);
 
     this.wss.on('connection', (ws, req) => this.onConnection(ws, req.socket.remoteAddress ?? 'desconhecido'));
 
@@ -299,6 +312,7 @@ export class GameServer {
   close(): void {
     clearInterval(this.heartbeat);
     this.rooms.stop();
+    this.server.removeListener('upgrade', this.upgradeListener);
     this.wss.close();
   }
 

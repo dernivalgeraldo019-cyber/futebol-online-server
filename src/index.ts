@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
 import { AccountStore, type Character } from './accounts/accountStore.js';
 import { logger, setLogLevel } from './logger.js';
+import { ArenaWsServer } from './net/arenaWsServer.js';
 import { GameServer } from './net/wsServer.js';
 
 setLogLevel(config.logLevel);
@@ -176,6 +177,7 @@ const server = createServer(async (req: IncomingMessage, res: ServerResponse) =>
 });
 
 const game = new GameServer(server);
+const arena = new ArenaWsServer(server);
 const accounts = new AccountStore(config.accountFile);
 
 await accounts.load();
@@ -189,6 +191,7 @@ server.listen(config.port, config.host, () => {
 function shutdown(signal: string): void {
   logger.info(`Recebido ${signal}, encerrando...`);
   game.close();
+  arena.close();
   server.close(() => {
     logger.info('Servidor encerrado.');
     process.exit(0);

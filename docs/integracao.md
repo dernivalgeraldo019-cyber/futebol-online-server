@@ -100,6 +100,29 @@ public class FutebolClient : MonoBehaviour
 
 No Unity, chame o envio de `input` dentro de um `InvokeRepeating("SendInput", 0, 0.05f)` em vez do `Update`, para não mandar 60–120 pacotes por segundo.
 
+## Arena Tóxica
+
+O cliente da Arena usa o endpoint independente `wss://seu-servidor.com/ws/arena` (o futebol continua em `/ws`). Após conectar, envie `hello`; quando receber `welcome`, guarde o token e envie `findMatch` sem código de sala. O servidor inicia uma sala training imediatamente e permite até quatro participantes:
+
+```js
+const arena = new WebSocket('wss://seu-servidor.com/ws/arena');
+arena.onopen = () => arena.send(JSON.stringify({ type: 'hello', name: 'Jogador', token }));
+arena.onmessage = ({ data }) => {
+  const msg = JSON.parse(data);
+  if (msg.type === 'welcome') {
+    token = msg.token; // persistir para reconectar dentro de 60 s
+    arena.send(JSON.stringify({ type: 'findMatch' }));
+  }
+  if (msg.type === 'matchStart') console.log(msg.roomId, msg.self, msg.players);
+  if (msg.type === 'playerJoined' || msg.type === 'pose' || msg.type === 'playerLeft') updateArena(msg);
+};
+
+arena.send(JSON.stringify({ type: 'pose', seq: ++seq, x, y, z, yaw, pitch, slot, skin, moving, stance }));
+// Para sair: arena.send(JSON.stringify({ type: 'leaveRoom' }));
+```
+
+Envie poses com `seq` crescente, `x` e `z` finitos dentro de `-25..25`, `y` finito dentro de `0..3.2` e frequência abaixo do limite geral de mensagens. O servidor rejeita teletransportes horizontais depois da primeira pose. Em desenvolvimento, permita a origem do cliente configurando `ARENA_ALLOWED_ORIGINS` no servidor; o padrão inclui `http://127.0.0.1:8765`.
+
 Mapeamento de coordenadas: o campo tem 105 m × 68 m, com o eixo X indo da baliza da casa (0) até a dos visitantes (105). Coloque a câmera olhando para +X e use `posição = new Vector3(x, 0, y)` — ou inverta o Z se quiser a câmera do outro lado.
 
 ## 3. Godot 4 (GDScript)

@@ -62,6 +62,8 @@ O WebSocket funciona nativamente. No plano free a instância dorme após inativi
 
 Servidor publicado atualmente: `https://futebol-online-server.onrender.com`. Health check: `/health`; WebSocket seguro: `wss://futebol-online-server.onrender.com/ws`.
 
+O protocolo isolado da Arena Tóxica usa `wss://futebol-online-server.onrender.com/ws/arena`. A nova rota só ficará disponível no serviço Render depois que esta mudança de código for publicada no repositório conectado e o Render concluir o autoDeploy (ou após um deploy manual). Esta alteração local não publica nem atualiza o serviço. Configure `ARENA_ALLOWED_ORIGINS` no Render como lista separada por vírgulas se as origens do cliente forem diferentes dos padrões; essa variável restringe somente `/ws/arena`.
+
 ## 4. Railway
 
 ```bash
@@ -101,6 +103,7 @@ No `fly.toml`, mantenha `internal_port = 8080` e:
 | `MATCH_DURATION_SECONDS` | 300 | duração padrão da partida |
 | `SCORE_LIMIT` | 5 | gols para encerrar |
 | `RECONNECT_GRACE_SECONDS` | 60 | tempo que a vaga fica reservada |
+| `ARENA_ALLOWED_ORIGINS` | `http://127.0.0.1:8765,https://futebol-online-server.onrender.com` | origens permitidas apenas em `/ws/arena`, separadas por vírgula |
 | `LOG_LEVEL` | info | debug, info, warn, error |
 | `ACCOUNT_FILE` | `./data/accounts.json` | arquivo persistente de contas e progresso; use um volume/disk persistente |
 

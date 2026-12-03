@@ -211,3 +211,23 @@ Códigos: `invalid_message`, `not_authenticated`, `already_in_room`, `room_not_f
 - 90 mensagens por segundo por conexão (token bucket); acima disso a mensagem é recusada com `rate_limited`.
 - Vetores de movimento são normalizados, nomes são sanitizados e limitados a 20 caracteres.
 - Nenhum cliente consegue definir posição, velocidade ou placar.
+
+## Arena Tóxica (`/ws/arena`)
+
+O endpoint isolado `wss://HOST/ws/arena` implementa o modo training drop-in da Arena Tóxica. Ele não altera nem substitui o endpoint de futebol `/ws`. Mensagens são JSON e o cliente deve autenticar primeiro:
+
+```json
+{ "type": "hello", "name": "Jogador", "token": "opcional-na-reconexao" }
+```
+
+O servidor responde `{ "type": "welcome", "playerId": "...", "token": "...", "inRoom": false }`. Guarde o token: se a conexão cair, ele permite voltar à sala e ao mesmo `playerId` por 60 segundos. Em uma reconexão que retomou a sala, `inRoom` será `true` e o servidor enviará `matchStart` logo depois do `welcome`; nesse caso, não envie nova busca. Se `inRoom` for `false`, envie `{ "type": "findMatch" }` sem código. Uma sala training começa imediatamente com o primeiro participante e aceita até quatro; ao lotar, a próxima busca cria/usa outra sala.
+
+Quem entra recebe `matchStart` com `roomId`, `self: {id, name}` e `players` com os peers. Participantes que já estavam na sala recebem `playerJoined` com o novo jogador. Pose tem o formato:
+
+```json
+{ "type": "pose", "seq": 1, "x": 0, "y": 0, "z": 0, "yaw": 0, "pitch": 0, "slot": 0, "skin": "default", "moving": false, "stance": "standing" }
+```
+
+Uma pose aceita é retransmitida aos outros participantes como `{ "type": "pose", "player": { "id", "name", "x", "y", "z", "yaw", "pitch", "slot", "skin", "moving", "stance", "seq" } }`. `x` e `z` precisam ser finitos e ficar em `-25..25`; `y` precisa ser finito e ficar em `0..3.2`. Depois da primeira pose, a distância horizontal é limitada a 12 unidades/s com tolerância de rede. `seq` deve ser um inteiro seguro, positivo e estritamente crescente. `slot` é inteiro entre 0 e 3; `skin` e `stance` são strings curtas. O limite é 8 KB por pacote e usa o limite geral `MAX_MESSAGES_PER_SECOND` (padrão 90 mensagens/s por conexão).
+
+Envie `{ "type": "leaveRoom" }` para sair; os outros recebem `{ "type": "playerLeft", "playerId": "..." }`. Erros usam `{ "type": "error", "code": "...", "message": "..." }`, incluindo `invalid_message`, `not_authenticated`, `already_in_room`, `pose_invalid`, `sequence_stale`, `rate_limited` e `server_full`. A rota aceita os valores de `Origin` listados em `ARENA_ALLOWED_ORIGINS`, separados por vírgula; os padrões são `http://127.0.0.1:8765` e `https://futebol-online-server.onrender.com`. Essa restrição é exclusiva de `/ws/arena`; o comportamento existente de `/ws` não muda. Clientes nativos sem cabeçalho `Origin` também são aceitos.

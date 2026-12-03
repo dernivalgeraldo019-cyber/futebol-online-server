@@ -17,6 +17,8 @@ export const config = {
   scoreLimit: intEnv('SCORE_LIMIT', 5),
   reconnectGraceSeconds: intEnv('RECONNECT_GRACE_SECONDS', 60),
   corsOrigin: process.env.CORS_ORIGIN ?? '*',
+  arenaAllowedOrigins: (process.env.ARENA_ALLOWED_ORIGINS ?? 'http://127.0.0.1:8765,https://futebol-online-server.onrender.com')
+    .split(',').map((origin) => origin.trim()).filter(Boolean),
   accountFile: process.env.ACCOUNT_FILE ?? './data/accounts.json',
   logLevel: (process.env.LOG_LEVEL ?? 'info') as 'debug' | 'info' | 'warn' | 'error',
   nodeEnv: process.env.NODE_ENV ?? 'development',
